@@ -21,5 +21,6 @@ class Install extends CommandLineInstallSQL implements ICommandline
     public static $files = [
         'install/ds_pivot_panel_preset' => 'Create and register the DS pivot preset dataset',
         'install/ds_pivot_panel_user_view' => 'Create private pivot views',
+        'install/ds_pivot_panel_list' => 'Register preset list base classes',
     ];
 }

@@ -23,6 +23,7 @@ function setup(pages) {
         Ext: {
             define: (_name, definition) => { panel = definition; },
             ClassManager: { get: name => name === 'Tualo.DataSets.model.Sales' ? model : null },
+            isDate: value => value instanceof Date,
             encode: JSON.stringify,
             toast: message => toasts.push(message),
             decode(value, safe) {
@@ -46,6 +47,7 @@ function setup(pages) {
     });
     Object.assign(panel, {
         getPresetId: () => null,
+        getListContext: () => null,
         getTablename: () => 'sales',
         getLanguage: () => 'DE',
         getMaxRows: () => 3,
@@ -75,6 +77,7 @@ test('uses the complete DS result at the row limit and creates a local matrix wi
     ]);
     assert.deepEqual(JSON.parse(requests[0].params.returnfields), ['company', 'value']);
     assert.ok(requests.every(({ params }) => params.syntheticid === 1));
+    assert.ok(requests.every(({ params }) => params.reference === undefined));
     assert.equal(requests[1].params.filter, JSON.stringify(panel.getPivotFilters()));
     assert.equal(requests[1].params.sort, '[{"property":"__id","direction":"ASC"}]');
     assert.equal(rendered.length, 1);
@@ -92,6 +95,70 @@ test('uses the complete DS result at the row limit and creates a local matrix wi
     ]);
     assert.equal(panel.loading, false);
     assert.deepEqual(errors, []);
+});
+
+test('keeps the inherited reference separate from filters on every page and count', async () => {
+    const { panel, requests, rendered } = setup([
+        { total: 3, data: [row(1), row(2)], labels: { list: labels } },
+        { total: 3, data: [row(3)] }
+    ]);
+    const reference = { company: 'A', region: 0 };
+    const filters = [{ property: 'value', operator: '>=', value: 1 }];
+    panel.getListContext = () => ({ tablename: 'sales', reference, filters });
+    await panel.loadPivot();
+
+    assert.equal(requests.length, 2);
+    for (const { params } of requests) {
+        assert.equal(params.strictreference, 1);
+        assert.equal(params.count, 1);
+        assert.deepEqual(JSON.parse(params.reference), reference);
+        assert.deepEqual(JSON.parse(params.filter), [...panel.getPivotFilters(), ...filters]);
+    }
+    assert.equal(rendered[0].xtype, 'pivotgrid');
+});
+
+test('does not read any rows when a replacement has the wrong source or an incomplete reference', async () => {
+    for (const [tablename, reference, message] of [
+        ['other', { company: 'A' }, /muss den Datenstamm/],
+        ['sales', {}, /Referenz ist unvollständig/],
+        ['sales', { company: 'A', region: undefined }, /Referenz ist unvollständig/]
+    ]) {
+        const { panel, requests, rendered } = setup([]);
+        panel.getListContext = () => ({ tablename, reference, filters: [] });
+        await panel.loadPivot();
+        assert.equal(requests.length, 0);
+        assert.match(rendered[0].html, message);
+    }
+});
+
+test('replaces the pivot instance on a parent change and removes it when the parent is missing', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/js/classic/List.js'), 'utf8');
+    let list, current;
+    const destroyed = [];
+    vm.runInNewContext(source, { Ext: { define: (_name, definition) => { list = definition; } } });
+    Object.assign(list, {
+        tablename: 'sales', pivotPresetId: 'sales-de',
+        getComponent: () => current,
+        add: item => { current = item; },
+        remove: (item, destroy) => {
+            assert.equal(destroy, true);
+            destroyed.push(item);
+            current = null;
+        }
+    });
+    const load = reference => list.loadListReplacement({ referencedList: true, reference, filters: [], extraParams: {} });
+    load(null);
+    assert.equal(current, undefined);
+    load({ company: 'A' });
+    const first = current;
+    load({ company: 'B' });
+    assert.deepEqual(destroyed, [first]);
+    assert.equal(current.presetId, 'sales-de');
+    assert.equal(current.listContext.reference.company, 'B');
+    const second = current;
+    load(null);
+    assert.deepEqual(destroyed, [first, second]);
+    assert.equal(current, null);
 });
 
 test('stops after the first response if total exceeds the explicit limit', async () => {

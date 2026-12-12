@@ -21,6 +21,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         maxRows: null,
         pageSize: 1000,
         pivotFilters: null,
+        listContext: null,
         leftAxis: null,
         topAxis: null,
         aggregate: null
@@ -48,6 +49,10 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             if (this.destroyed || this.destroying) return;
 
             const { tablename, language, maxRows, pageSize = 1000, pivotFilters: filters = null } = settings;
+            const listContext = this.getListContext();
+            if (listContext !== null && listContext.tablename !== tablename) {
+                throw new Error('Die Pivot-Vorlage muss den Datenstamm dieses Listenreiters verwenden.');
+            }
             const axes = {
                 leftAxis: settings.leftAxis ?? [],
                 topAxis: settings.topAxis ?? [],
@@ -74,9 +79,22 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             }
 
             const url = './ds/' + tablename + '/read';
+            const scope = {};
+            if (listContext?.reference != null) {
+                const entries = Object.entries(listContext.reference);
+                if (!entries.length || entries.some(([field, value]) => !/^\w+$/.test(field) ||
+                    (!['string', 'boolean', 'number'].includes(typeof value) && !Ext.isDate(value)) ||
+                    (typeof value === 'number' && !Number.isFinite(value)))) {
+                    throw new Error('Die Datenstamm-Referenz ist unvollständig oder ungültig.');
+                }
+                scope.reference = Ext.encode(listContext.reference);
+                scope.strictreference = 1;
+            }
             let configuratorFields, labels;
             if (settings.configurator) {
-                this.pivotRequest = Ext.Ajax.request({ url, method: 'GET', params: { labels: 1, nodata: 1, language } });
+                this.pivotRequest = Ext.Ajax.request({
+                    url, method: 'GET', params: { ...scope, labels: 1, nodata: 1, language }
+                });
                 const metadata = Ext.decode((await this.pivotRequest).responseText);
                 this.pivotRequest = null;
                 if (this.destroyed || this.destroying) return;
@@ -89,6 +107,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                     .map(column => this.createColumnDimension(column));
             }
             const params = {
+                ...scope,
                 count: 1,
                 language,
                 limit: Math.min(pageSize, maxRows),
@@ -96,11 +115,16 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                 syntheticid: 1,
                 sort: Ext.encode([{ property: '__id', direction: 'ASC' }])
             };
-            if (filters !== null) {
-                if (!Array.isArray(filters)) {
-                    throw new Error('Die Pivot-Filter müssen als Liste angegeben werden.');
+            if (filters !== null && !Array.isArray(filters)) {
+                throw new Error('Die Pivot-Filter müssen als Liste angegeben werden.');
+            }
+            if (filters !== null || listContext?.filters.length) {
+                params.filter = Ext.encode([...(filters ?? []), ...(listContext?.filters ?? [])]);
+            }
+            if (listContext !== null) {
+                for (const key of ['search', 'filter_by_search', 'fulltext', 'searchfield']) {
+                    if (listContext[key] != null) params[key] = listContext[key];
                 }
-                params.filter = Ext.encode(filters);
             }
 
             const rows = [];
