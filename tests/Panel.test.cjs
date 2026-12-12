@@ -15,6 +15,7 @@ function setup(pages) {
     const requests = [];
     const rendered = [];
     const errors = [];
+    const warnings = [];
     const model = { getField: name => ['company', 'value'].includes(name) };
     let panel;
     vm.runInNewContext(source, {
@@ -33,11 +34,13 @@ function setup(pages) {
                     assert.equal(rendered.length, 0, 'never render a partially loaded pivot');
                     assert.ok(pages.length, 'unexpected page request');
                     requests.push(options);
-                    return { responseText: JSON.stringify({ success: true, ...pages.shift() }) };
+                    const page = pages.shift();
+                    if (page instanceof Error) throw page;
+                    return { responseText: JSON.stringify({ success: true, ...page }) };
                 }
             }
         },
-        console: { error: (...args) => errors.push(args) }
+        console: { error: (...args) => errors.push(args), warn: (...args) => warnings.push(args) }
     });
     Object.assign(panel, {
         getPresetId: () => null,
@@ -52,7 +55,7 @@ function setup(pages) {
         add: item => rendered.push(item),
         setLoading: loading => { panel.loading = loading; }
     });
-    return { panel, model, requests, rendered, errors };
+    return { panel, model, requests, rendered, errors, warnings };
 }
 
 test('uses the complete DS result at the row limit and creates a local matrix with DS labels', async () => {
@@ -140,6 +143,7 @@ test('uses the named preset for the data source, filters and matrix instead of i
                 })
             }]
         },
+        { configuration: null },
         { total: 1, data: [row(1)], labels: { list: labels } }
     ]);
     panel.getPresetId = () => 'sales-de';
@@ -147,13 +151,71 @@ test('uses the named preset for the data source, filters and matrix instead of i
     await panel.loadPivot();
 
     assert.deepEqual(requests.map(({ url }) => url), [
-        './ds/ds_pivot_panel_preset/read/sales-de', './ds/sales/read'
+        './ds/ds_pivot_panel_preset/read/sales-de',
+        './ds-pivot-panel/user-view/sales-de',
+        './ds/sales/read'
     ]);
-    assert.equal(requests[1].params.limit, 2);
-    assert.deepEqual(JSON.parse(requests[1].params.filter), [{ property: 'value', operator: '>=', value: 1 }]);
+    assert.equal(requests[2].params.limit, 2);
+    assert.deepEqual(JSON.parse(requests[2].params.filter), [{ property: 'value', operator: '>=', value: 1 }]);
     assert.equal(rendered[0].title, 'Verkäufe &lt;DE&gt;');
     assert.equal(rendered[0].matrix.leftAxis.length, 0);
     assert.equal(rendered[0].matrix.topAxis[0].dataIndex, 'company');
+});
+
+test('applies personal axes and clears inherited filters without changing the data source or row limit', async () => {
+    const { panel, requests, rendered } = setup([
+        {
+            data: [{
+                id: 'sales-de', title: 'Sales', dataset: 'sales',
+                configuration: JSON.stringify({
+                    language: 'DE', maxRows: 2,
+                    leftAxis: [{ dataIndex: 'company' }],
+                    aggregate: [{ dataIndex: 'value', aggregator: 'sum' }],
+                    pivotFilters: [{ property: 'value', operator: '>=', value: 2 }]
+                })
+            }]
+        },
+        { configuration: { leftAxis: [], topAxis: [{ dataIndex: 'company' }], pivotFilters: [], maxRows: 99, tablename: 'ignored' } },
+        { total: 1, data: [row(1)], labels: { list: labels } }
+    ]);
+    panel.getPresetId = () => 'sales-de';
+    await panel.loadPivot();
+
+    assert.equal(requests[2].url, './ds/sales/read');
+    assert.equal(requests[2].params.limit, 2);
+    assert.equal(requests[2].params.filter, '[]');
+    assert.equal(rendered[0].matrix.leftAxis.length, 0);
+    assert.equal(rendered[0].matrix.topAxis[0].dataIndex, 'company');
+    assert.equal(rendered[0].matrix.aggregate[0].dataIndex, 'value');
+});
+
+test('falls back to the central preset when the personal view cannot be loaded', async () => {
+    for (const failure of [new Error('Request failed'), { success: false }, { configuration: [] }]) {
+        const { panel, requests, rendered, warnings } = setup([
+            {
+                data: [{
+                    id: 'sales-de', title: 'Sales', dataset: 'sales',
+                    configuration: JSON.stringify({
+                        language: 'DE', maxRows: 2,
+                        leftAxis: [{ dataIndex: 'company' }],
+                        aggregate: [{ dataIndex: 'value', aggregator: 'sum' }],
+                        pivotFilters: [{ property: 'value', operator: '>=', value: 1 }]
+                    })
+                }]
+            },
+            failure,
+            { total: 1, data: [row(1)], labels: { list: labels } }
+        ]);
+        panel.getPresetId = () => 'sales-de';
+        await panel.loadPivot();
+
+        assert.equal(requests.length, 3);
+        assert.equal(requests[2].url, './ds/sales/read');
+        assert.deepEqual(JSON.parse(requests[2].params.filter), [{ property: 'value', operator: '>=', value: 1 }]);
+        assert.equal(rendered[0].xtype, 'pivotgrid');
+        assert.equal(rendered[0].matrix.leftAxis[0].dataIndex, 'company');
+        assert.equal(warnings.length, 1);
+    }
 });
 
 test('does not fetch data or fall back to inline settings for a missing or malformed preset', async () => {

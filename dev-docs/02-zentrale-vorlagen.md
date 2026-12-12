@@ -13,7 +13,7 @@
 2. Den Classic-Build mit `./tm compile --client <mandant>` neu erstellen.
 3. Als Administrator den DS-Datenstamm **Pivot-Vorlagen** öffnen (`#ds/ds_pivot_panel_preset`). Einen Datensatz mit Vorlagen-ID, Titel, Quell-Datenstamm und Konfiguration anlegen.
 
-Die ID besteht aus 1 bis 64 ASCII-Buchstaben, Ziffern, Unterstrichen oder Bindestrichen. Titel und Quell-Datenstamm sind separate Felder. **Pivot-Konfiguration (JSON)** enthält `language`, `maxRows` und `aggregate` sowie optional `pageSize` (Standard: 1.000), `leftAxis`, `topAxis` und `pivotFilters`.
+Die ID besteht aus 1 bis 64 ASCII-Buchstaben, Ziffern, Unterstrichen oder Bindestrichen. Den Quell-Datenstamm im Dropdown **Datenstamm** auswählen. Unter **Pivot-Konfiguration → JSON** wird die Vorlage im Monaco-Editor bearbeitet. Sie enthält `language`, `maxRows` und `aggregate` sowie optional `pageSize` (Standard: 1.000), `leftAxis`, `topAxis` und `pivotFilters`.
 
 ### Schnelltest mit dem November-Ausschnitt
 
@@ -40,4 +40,6 @@ Ext.getApplication().addView('Tualo.DSPivotPanel.Panel', {
 });
 ```
 
-Persönliche Ansichten, Menüeinträge zum Öffnen einzelner Vorlagen und der Pivot-Konfigurator sind nicht Teil dieses Schritts.
+[Persönliche Ansichten](./03-persoenliche-ansichten.md) ergänzen die Vorlagen in Schritt 3. Menüeinträge zum Öffnen einzelner Vorlagen und der Pivot-Konfigurator bleiben offen.
+
+Der Schnelltest und komplexere Pivot-Darstellungen wurden im angemeldeten Classic-Client bestätigt.

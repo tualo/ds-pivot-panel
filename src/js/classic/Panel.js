@@ -173,16 +173,35 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             typeof config !== 'object' || Array.isArray(config)) {
             throw new Error('Die gespeicherte Pivot-Vorlage ist ungültig.');
         }
+        if (this.destroyed || this.destroying) return;
+        let options = {};
+        try {
+            this.pivotRequest = Ext.Ajax.request({
+                url: './ds-pivot-panel/user-view/' + presetId,
+                method: 'GET'
+            });
+            const personal = Ext.decode((await this.pivotRequest).responseText);
+            if (personal?.success !== true || (personal.configuration !== null &&
+                (!personal.configuration || typeof personal.configuration !== 'object' || Array.isArray(personal.configuration)))) {
+                throw new Error('Ungültige Antwort für die persönliche Pivot-Ansicht.');
+            }
+            options = personal.configuration ?? {};
+        } catch (error) {
+            if (this.destroyed || this.destroying) return;
+            console.warn('Persönliche Pivot-Ansicht konnte nicht geladen werden; zentrale Vorlage wird verwendet.', error);
+        } finally {
+            this.pivotRequest = null;
+        }
         return {
             title,
             tablename: dataset,
             language: config.language,
             maxRows: config.maxRows,
             pageSize: config.pageSize,
-            pivotFilters: config.pivotFilters,
-            leftAxis: config.leftAxis,
-            topAxis: config.topAxis,
-            aggregate: config.aggregate
+            pivotFilters: options.pivotFilters ?? config.pivotFilters,
+            leftAxis: options.leftAxis ?? config.leftAxis,
+            topAxis: options.topAxis ?? config.topAxis,
+            aggregate: options.aggregate ?? config.aggregate
         };
     },
 
