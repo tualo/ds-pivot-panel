@@ -5,6 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/js/classic/Panel.js'), 'utf8');
+const localeSource = fs.readFileSync(path.join(__dirname, '../src/js/classic/locale/De.js'), 'utf8');
 const labels = [
     { dataIndex: 'company', label: 'Firma <DE>', width: '140' },
     { dataIndex: 'value', label: 'Betrag', align: 'right' }
@@ -18,8 +19,15 @@ function setup(pages) {
     const warnings = [];
     const toasts = [];
     const model = { getField: name => ['company', 'value', 'region'].includes(name) };
+    const context = vm.createContext({
+        Tualo: { DSPivotPanel: { locale: {} } },
+        Ext: {
+            define: (_name, definition) => { context.Tualo.DSPivotPanel.locale.De = definition; }
+        }
+    });
+    vm.runInContext(localeSource, context);
     let panel;
-    vm.runInNewContext(source, {
+    Object.assign(context, {
         Ext: {
             define: (_name, definition) => { panel = definition; },
             ClassManager: { get: name => name === 'Tualo.DataSets.model.Sales' ? model : null },
@@ -45,6 +53,7 @@ function setup(pages) {
         },
         console: { error: (...args) => errors.push(args), warn: (...args) => warnings.push(args) }
     });
+    vm.runInContext(source, context);
     Object.assign(panel, {
         getPresetId: () => null,
         getListContext: () => null,
@@ -61,6 +70,14 @@ function setup(pages) {
     });
     return { panel, model, requests, rendered, errors, warnings, toasts };
 }
+
+test('shows a German fallback without exposing technical error text', async () => {
+    const error = new Error('Unexpected server response');
+    const { panel, rendered, errors } = setup([error]);
+    await panel.loadPivot();
+    assert.equal(rendered[0].html, 'Die Pivot-Daten konnten nicht geladen werden.');
+    assert.equal(errors[0][1], error);
+});
 
 test('uses the complete DS result at the row limit and creates a local matrix with DS labels', async () => {
     const { panel, model, requests, rendered, errors } = setup([

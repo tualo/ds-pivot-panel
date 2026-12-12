@@ -11,6 +11,12 @@
 
 In der JSON-Konfiguration der zentralen Vorlage `"configurator": true` ergänzen. Der Konfigurator wird beim Öffnen der Vorlage direkt angezeigt. Ohne diese Option gibt es weder Konfigurator noch Speichern-Button; vorhandene persönliche Einstellungen werden weiterhin geladen.
 
+Die deutschen Texte des Panels und der Sencha-Pivot-Oberfläche stehen in
+[De.js](../src/js/classic/locale/De.js) und werden im Classic-Build automatisch
+geladen. Allgemeine Ext-JS-Texte (z. B. „Abbrechen“) kommen weiterhin aus
+dem deutschen Ext-Locale. Vorlagentitel, Spaltenbeschriftungen und Datenwerte
+werden unverändert aus dem Datenstamm übernommen.
+
 Zur Auswahl stehen aktive DS-Listenspalten mit DS-Modellfeld und lesbaren Daten. Nur bei aktiviertem Konfigurator werden auch die verfügbaren, noch nicht in einer Achse verwendeten Spalten angefordert. Die Zeilengrenze und die geltenden DS-Lesefilter ändern sich dadurch nicht.
 
 Änderungen an Achsen, Kennzahlen und lokalen Beschriftungs- und Wertfiltern (einschließlich Top/Bottom-Filtern) werden zunächst nur im Browser angewendet. **Persönliche Ansicht speichern** übernimmt die aktuelle Einstellung für den angemeldeten Nutzer. Lokale Filter gehören zur jeweiligen Achsendimension und sind keine `pivotFilters` für die DS-Abfrage. Spaltenbeschriftung, Formatierung und Matrix-Layout sind nicht persönlich editierbar. Falls ein Wertfilter eine Kennzahl verwendet, muss der Filter vor der Kennzahl entfernt werden.

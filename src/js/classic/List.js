@@ -1,6 +1,6 @@
 Ext.define('Tualo.DSPivotPanel.List', {
     extend: 'Ext.panel.Panel',
-    requires: ['Ext.grid.Panel', 'Tualo.DSPivotPanel.Panel'],
+    requires: ['Ext.grid.Panel', 'Tualo.DSPivotPanel.Panel', 'Tualo.DSPivotPanel.locale.De'],
 
     layout: 'fit',
 
@@ -9,7 +9,7 @@ Ext.define('Tualo.DSPivotPanel.List', {
         this.stateful = false;
         if (this.store === 'ds_' + this.tablename && !Ext.data.StoreManager.lookup(this.store)) {
             const Store = Ext.ClassManager.getByAlias('store.' + this.store);
-            if (!Store) throw new Error('Der DS-Store für den Pivot-Listenreiter ist nicht geladen.');
+            if (!Store) throw new Error(Tualo.DSPivotPanel.locale.De.missingStore);
             this.store = new Store();
         }
         // Keep the DS store and selection API without rendering a second table.
