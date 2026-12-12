@@ -15,5 +15,6 @@
     "files": [
       "src/functions.php"
     ]
-  }
+  },
+  "version": "1.0.1"
 }
