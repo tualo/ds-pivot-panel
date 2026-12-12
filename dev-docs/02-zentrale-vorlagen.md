@@ -40,6 +40,6 @@ Ext.getApplication().addView('Tualo.DSPivotPanel.Panel', {
 });
 ```
 
-[Persönliche Ansichten](./03-persoenliche-ansichten.md) ergänzen die Vorlagen in Schritt 3. Menüeinträge zum Öffnen einzelner Vorlagen und der Pivot-Konfigurator bleiben offen.
+[Persönliche Ansichten und der optionale Konfigurator](./03-persoenliche-ansichten.md) ergänzen die zentralen Vorlagen. Menüeinträge zum Öffnen einzelner Vorlagen bleiben offen.
 
 Der Schnelltest und komplexere Pivot-Darstellungen wurden im angemeldeten Classic-Client bestätigt.

@@ -16,13 +16,15 @@ function setup(pages) {
     const rendered = [];
     const errors = [];
     const warnings = [];
-    const model = { getField: name => ['company', 'value'].includes(name) };
+    const toasts = [];
+    const model = { getField: name => ['company', 'value', 'region'].includes(name) };
     let panel;
     vm.runInNewContext(source, {
         Ext: {
             define: (_name, definition) => { panel = definition; },
             ClassManager: { get: name => name === 'Tualo.DataSets.model.Sales' ? model : null },
             encode: JSON.stringify,
+            toast: message => toasts.push(message),
             decode(value, safe) {
                 if (!safe) return JSON.parse(value);
                 try { return JSON.parse(value); } catch { return null; }
@@ -31,7 +33,7 @@ function setup(pages) {
             pivot: { Aggregators: { sumText: 'Sum', sum() {} } },
             Ajax: {
                 async request(options) {
-                    assert.equal(rendered.length, 0, 'never render a partially loaded pivot');
+                    if (options.method === 'GET') assert.equal(rendered.length, 0, 'never render a partially loaded pivot');
                     assert.ok(pages.length, 'unexpected page request');
                     requests.push(options);
                     const page = pages.shift();
@@ -55,7 +57,7 @@ function setup(pages) {
         add: item => rendered.push(item),
         setLoading: loading => { panel.loading = loading; }
     });
-    return { panel, model, requests, rendered, errors, warnings };
+    return { panel, model, requests, rendered, errors, warnings, toasts };
 }
 
 test('uses the complete DS result at the row limit and creates a local matrix with DS labels', async () => {
@@ -160,6 +162,61 @@ test('uses the named preset for the data source, filters and matrix instead of i
     assert.equal(rendered[0].title, 'Verkäufe &lt;DE&gt;');
     assert.equal(rendered[0].matrix.leftAxis.length, 0);
     assert.equal(rendered[0].matrix.topAxis[0].dataIndex, 'company');
+    assert.equal(rendered[0].plugins, undefined);
+});
+
+test('an enabled preset loads additional DS list fields and round trips local value filters', async () => {
+    const filter = { type: 'value', operator: 'top10', value: 5, dimensionId: 'total', topType: 'items', topOrder: 'top' };
+    const personalFilters = [{ property: 'value', operator: '>=', value: 1 }];
+    const personal = {
+        leftAxis: [{ dataIndex: 'company', direction: 'DESC', filter }],
+        aggregate: [{ dataIndex: 'value', id: 'total', aggregator: 'sum' }],
+        pivotFilters: personalFilters
+    };
+    const { panel, requests, rendered, toasts } = setup([
+        {
+            data: [{
+                id: 'sales-de', title: 'Sales', dataset: 'sales',
+                configuration: JSON.stringify({ configurator: true, language: 'DE', maxRows: 2 })
+            }]
+        },
+        { configuration: personal },
+        { labels: { list: [...labels, { dataIndex: 'region', label: 'Region' }, { dataIndex: 'unknown' }] } },
+        { total: 1, data: [{ ...row(1), region: 'Nord' }] },
+        {}
+    ]);
+    panel.getPresetId = () => 'sales-de';
+    await panel.loadPivot();
+
+    assert.equal(requests[2].params.nodata, 1);
+    assert.deepEqual(JSON.parse(requests[3].params.returnfields), ['company', 'value', 'region']);
+    assert.deepEqual(JSON.parse(requests[3].params.filter), personalFilters);
+    const [grid] = rendered;
+    assert.equal(grid.plugins[0].ptype, 'pivotconfigurator');
+    assert.equal(grid.plugins[0].fields[2].header, 'Region');
+    assert.equal(grid.matrix.aggregate[0].id, 'total');
+    assert.deepEqual(JSON.parse(JSON.stringify(grid.matrix.leftAxis[0].filter)), filter);
+
+    const button = {
+        up: () => ({
+            getMatrix: () => ({
+                serialize: () => ({
+                    ...grid.matrix,
+                    topAxis: [{ dataIndex: 'region', header: 'Region' }]
+                })
+            })
+        }),
+        disable() {},
+        enable() {}
+    };
+    await grid.tbar[0].handler(button);
+    assert.equal(requests[4].url, './ds-pivot-panel/user-view/sales-de');
+    assert.equal(requests[4].method, 'PUT');
+    assert.deepEqual(JSON.parse(JSON.stringify(requests[4].jsonData)), {
+        ...personal,
+        topAxis: [{ dataIndex: 'region' }]
+    });
+    assert.deepEqual(toasts, ['Persönliche Ansicht gespeichert.']);
 });
 
 test('applies personal axes and clears inherited filters without changing the data source or row limit', async () => {
