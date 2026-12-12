@@ -6,7 +6,8 @@
   "require": {
     "tualo/ds": "^1.8.241",
     "tualo/dsx": "^1.0.28",
-    "tualo/extjscmplr": "^1.0.6"
+    "tualo/extjscmplr": "^1.0.6",
+    "tualo/monacoeditor": "^1.1"
   },
   "autoload": {
     "psr-4": {

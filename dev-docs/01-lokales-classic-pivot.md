@@ -68,8 +68,8 @@ Der Datenstamm hat 87.551 Zeilen und keinen DS-Primärschlüssel. Selbst die Kom
 }
 ```
 
-Der direkte DSX-Streaming-Test gegen MariaDB hat für diesen Ausschnitt zwei Seiten mit 1.000 und 871 Zeilen, eindeutige IDs von 1 bis 1.871 und eine Stundensumme von 2.787,55 ergeben. Ohne Opt-in bleibt `__id` leer. Dafür wurden weder View noch Datenbankkonfiguration geändert. Der Test lief ohne HTTP-Sitzung; der Aufruf im angemeldeten Classic-Client ist noch offen.
+Der direkte DSX-Streaming-Test gegen MariaDB hat für diesen Ausschnitt zwei Seiten mit 1.000 und 871 Zeilen, eindeutige IDs von 1 bis 1.871 und eine Stundensumme von 2.787,55 ergeben. Ohne Opt-in bleibt `__id` leer. Dafür wurden weder View noch Datenbankkonfiguration geändert. Der Schnelltest im angemeldeten Classic-Client wurde anschließend bestätigt.
 
 ## Noch offen
 
-Dieser Schritt hat keine Menüintegration und keine Persistenz. Als Nächstes steht die zentrale Vorkonfiguration an; die Ansicht pro Nutzer und der Pivot-Konfigurator bleiben gesonderte Schritte.
+Die [zentrale Vorkonfiguration](./02-zentrale-vorlagen.md) ist ein eigener Schritt. Die Ansicht pro Nutzer und der Pivot-Konfigurator bleiben offen.

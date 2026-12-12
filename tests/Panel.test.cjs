@@ -22,7 +22,10 @@ function setup(pages) {
             define: (_name, definition) => { panel = definition; },
             ClassManager: { get: name => name === 'Tualo.DataSets.model.Sales' ? model : null },
             encode: JSON.stringify,
-            decode: JSON.parse,
+            decode(value, safe) {
+                if (!safe) return JSON.parse(value);
+                try { return JSON.parse(value); } catch { return null; }
+            },
             String: { htmlEncode: value => value.replaceAll('<', '&lt;').replaceAll('>', '&gt;') },
             pivot: { Aggregators: { sumText: 'Sum', sum() {} } },
             Ajax: {
@@ -37,6 +40,7 @@ function setup(pages) {
         console: { error: (...args) => errors.push(args) }
     });
     Object.assign(panel, {
+        getPresetId: () => null,
         getTablename: () => 'sales',
         getLanguage: () => 'DE',
         getMaxRows: () => 3,
@@ -117,4 +121,52 @@ test('rejects a pivot dimension without an active DS label in the chosen languag
     assert.equal(rendered.length, 1);
     assert.equal(rendered[0].xtype, 'component');
     assert.match(rendered[0].html, /value.*fehlt eine aktive DS-Listenbeschriftung/);
+});
+
+test('uses the named preset for the data source, filters and matrix instead of inline options', async () => {
+    const { panel, requests, rendered } = setup([
+        {
+            data: [{
+                id: 'sales-de',
+                title: 'Verkäufe <DE>',
+                dataset: 'sales',
+                configuration: JSON.stringify({
+                    language: 'DE',
+                    maxRows: 2,
+                    topAxis: [{ dataIndex: 'company' }],
+                    aggregate: [{ dataIndex: 'value', aggregator: 'sum' }],
+                    pivotFilters: [{ property: 'value', operator: '>=', value: 1 }],
+                    tablename: 'ignored'
+                })
+            }]
+        },
+        { total: 1, data: [row(1)], labels: { list: labels } }
+    ]);
+    panel.getPresetId = () => 'sales-de';
+    panel.getTablename = () => 'inline-dataset';
+    await panel.loadPivot();
+
+    assert.deepEqual(requests.map(({ url }) => url), [
+        './ds/ds_pivot_panel_preset/read/sales-de', './ds/sales/read'
+    ]);
+    assert.equal(requests[1].params.limit, 2);
+    assert.deepEqual(JSON.parse(requests[1].params.filter), [{ property: 'value', operator: '>=', value: 1 }]);
+    assert.equal(rendered[0].title, 'Verkäufe &lt;DE&gt;');
+    assert.equal(rendered[0].matrix.leftAxis.length, 0);
+    assert.equal(rendered[0].matrix.topAxis[0].dataIndex, 'company');
+});
+
+test('does not fetch data or fall back to inline settings for a missing or malformed preset', async () => {
+    for (const [data, message] of [
+        [[], /nicht gefunden/],
+        [[{ id: 'sales-de', title: 'Sales', dataset: 'sales', configuration: 'not JSON' }], /ungültig/]
+    ]) {
+        const { panel, requests, rendered } = setup([{ data }]);
+        panel.getPresetId = () => 'sales-de';
+        await panel.loadPivot();
+
+        assert.equal(requests.length, 1);
+        assert.equal(rendered[0].xtype, 'component');
+        assert.match(rendered[0].html, message);
+    }
 });

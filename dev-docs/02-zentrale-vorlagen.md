@@ -1,0 +1,43 @@
+# Schritt 2: Zentrale Pivot-Vorlagen
+
+## Entscheidungen
+
+- `ds_pivot_panel_preset` ist ein eigener DS-Datenstamm pro Mandant. Es können mehrere benannte Vorlagen für denselben Quell-Datenstamm gespeichert werden. Eine Vorlage wird ausdrücklich über ihre mandantenweit eindeutige ID ausgewählt; es gibt keine automatische Standardvorlage.
+- Im Standard darf nur die Rolle `administration` Vorlagen lesen und pflegen. Weitere Rollen können in den DS-Rechten gezielt Leserechte für den Vorlagen-Datenstamm erhalten. Eine Vorlage verleiht keine Rechte für den darin genannten Quell-Datenstamm. Beide Lesevorgänge nutzen die vorhandenen DS-Endpunkte.
+- Das Panel übernimmt ausschließlich die unten dokumentierten Einstellungen. Vorlagen enthalten kein JavaScript, keine Renderer und keine frei übergebbaren Ext-Komponentenkonfigurationen. Spaltenbeschriftungen kommen weiterhin aus dem Quell-Datenstamm.
+- Mit `presetId` zählt nur die zentrale Vorlage. Eine fehlende, nicht lesbare oder ungültige Vorlage erzeugt eine Fehlermeldung; das Panel fällt nicht auf Inline-Einstellungen zurück. Ohne `presetId` bleibt das bisherige Verhalten gleich.
+
+## Installation und Pflege
+
+1. `./tm install-sql-ds-pivot-panel --client <mandant>` ausführen.
+2. Den Classic-Build mit `./tm compile --client <mandant>` neu erstellen.
+3. Als Administrator den DS-Datenstamm **Pivot-Vorlagen** öffnen (`#ds/ds_pivot_panel_preset`). Einen Datensatz mit Vorlagen-ID, Titel, Quell-Datenstamm und Konfiguration anlegen.
+
+Die ID besteht aus 1 bis 64 ASCII-Buchstaben, Ziffern, Unterstrichen oder Bindestrichen. Titel und Quell-Datenstamm sind separate Felder. **Pivot-Konfiguration (JSON)** enthält `language`, `maxRows` und `aggregate` sowie optional `pageSize` (Standard: 1.000), `leftAxis`, `topAxis` und `pivotFilters`.
+
+### Schnelltest mit dem November-Ausschnitt
+
+Vorlagen-ID: `ze-november-2026`; Titel: `Stunden nach Warengruppe`; Datenstamm: `view_pivot_ze_test`.
+
+```json
+{
+  "language": "DE",
+  "maxRows": 2000,
+  "pivotFilters": [
+    { "property": "task_date", "operator": ">=", "value": "2026-11-01" },
+    { "property": "task_date", "operator": "<=", "value": "2026-11-30" }
+  ],
+  "leftAxis": [{ "dataIndex": "warengruppen_name" }],
+  "aggregate": [{ "dataIndex": "hours", "aggregator": "sum" }]
+}
+```
+
+In der Browserkonsole des angemeldeten Classic-Clients öffnen:
+
+```javascript
+Ext.getApplication().addView('Tualo.DSPivotPanel.Panel', {
+    presetId: 'ze-november-2026'
+});
+```
+
+Persönliche Ansichten, Menüeinträge zum Öffnen einzelner Vorlagen und der Pivot-Konfigurator sind nicht Teil dieses Schritts.
