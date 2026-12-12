@@ -40,6 +40,7 @@ function setup(pages) {
             },
             String: { htmlEncode: value => value.replaceAll('<', '&lt;').replaceAll('>', '&gt;') },
             pivot: { Aggregators: { sumText: 'Sum', sum() {} } },
+            exporter: { File: { requiresPopup: () => false, saveBlobAs() {} } },
             Ajax: {
                 async request(options) {
                     if (options.method === 'GET') assert.equal(rendered.length, 0, 'never render a partially loaded pivot');
@@ -261,7 +262,7 @@ test('an enabled preset loads additional DS list fields and round trips local va
         {
             data: [{
                 id: 'sales-de', title: 'Sales', dataset: 'sales',
-                configuration: JSON.stringify({ configurator: true, language: 'DE', maxRows: 2 })
+                configuration: JSON.stringify({ configurator: true, exporter: true, language: 'DE', maxRows: 2 })
             }]
         },
         { configuration: personal },
@@ -278,6 +279,11 @@ test('an enabled preset loads additional DS list fields and round trips local va
     const [grid] = rendered;
     assert.equal(grid.plugins[0].ptype, 'pivotconfigurator');
     assert.equal(grid.plugins[0].fields[2].header, 'Region');
+    const { fn, single } = grid.listeners.showconfigpanel;
+    let collapseArgs;
+    fn({ dock: 'right', collapse: (...args) => { collapseArgs = args; } });
+    assert.deepEqual(collapseArgs, ['right', false]);
+    assert.equal(single, true);
     assert.equal(grid.matrix.aggregate[0].id, 'total');
     assert.deepEqual(JSON.parse(JSON.stringify(grid.matrix.leftAxis[0].filter)), filter);
 
@@ -301,6 +307,67 @@ test('an enabled preset loads additional DS list fields and round trips local va
         topAxis: [{ dataIndex: 'region' }]
     });
     assert.deepEqual(toasts, ['Persönliche Ansicht gespeichert.']);
+    assert.equal(grid.plugins[1].ptype, 'pivotexporter');
+    assert.equal(grid.tbar[1].text, 'Excel exportieren');
+});
+
+test('exports without a configurator once the matrix is ready and reports download errors', async () => {
+    const { panel, rendered, toasts, errors } = setup([
+        {
+            data: [{
+                id: 'sales-de', title: 'Sales', dataset: 'sales',
+                configuration: JSON.stringify({
+                    exporter: true, language: 'DE', maxRows: 2,
+                    aggregate: [{ dataIndex: 'value', aggregator: 'sum' }]
+                })
+            }]
+        },
+        { configuration: null },
+        { total: 1, data: [row(1)], labels: { list: labels } }
+    ]);
+    panel.getPresetId = () => 'sales-de';
+    await panel.loadPivot();
+    const [grid] = rendered;
+    const [action] = grid.tbar;
+    assert.equal(grid.plugins.length, 1);
+    assert.equal(grid.plugins[0].ptype, 'pivotexporter');
+    const calls = [];
+    const error = new Error('Download failed');
+    const button = {
+        disabled: action.disabled,
+        up: () => grid,
+        disable() { this.setDisabled(true); },
+        setDisabled(value) { this.disabled = value; }
+    };
+    grid.down = () => button;
+    grid.saveDocumentAs = async options => {
+        assert.equal(button.disabled, true);
+        calls.push([options.type, options.fileName, options.onlyExpandedNodes]);
+        throw error;
+    };
+    assert.equal(button.disabled, true);
+    await action.handler(button);
+    assert.equal(calls.length, 0);
+    grid.listeners.pivotdone.call(grid);
+    assert.equal(button.disabled, false);
+    await action.handler(button);
+    assert.deepEqual(calls, [['xlsx', 'sales-de.xlsx', true]]);
+    assert.equal(errors[0][1], error);
+    assert.deepEqual(toasts, ['Die Pivot-Ansicht konnte nicht exportiert werden.']);
+    assert.equal(button.disabled, false);
+    grid.listeners.pivotstart.call(grid);
+    assert.equal(button.disabled, true);
+
+    let firstCell = 'Gesamtsumme';
+    grid.getMatrix = () => ({
+        leftAxis: { dimensions: { getCount: () => 0 } },
+        getColumnHeaders: () => [{ columns: [{ dataIndex: 'sum' }] }],
+        totals: [{ record: { get: name => name === 'sum' ? 11 : undefined } }]
+    });
+    const summary = { getCells: () => ({ getAt: () => ({ setValue: value => { firstCell = value; } }) }) };
+    const exporter = { getData: () => ({ getSummaries: () => ({ each: fn => fn(summary, 0) }) }) };
+    grid.listeners.dataready(grid, { exporter });
+    assert.equal(firstCell, 11);
 });
 
 test('applies personal axes and clears inherited filters without changing the data source or row limit', async () => {

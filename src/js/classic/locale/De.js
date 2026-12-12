@@ -41,6 +41,9 @@ Ext.define('Tualo.DSPivotPanel.locale.De', {
     saveFailed: 'Die persönliche Ansicht konnte nicht gespeichert werden.',
     missingStore: 'Der DS-Store für den Pivot-Listenreiter ist nicht geladen.',
     emptyText: 'Keine Daten vorhanden.',
+    exportXlsx: 'Excel exportieren',
+    exportFailed: 'Die Pivot-Ansicht konnte nicht exportiert werden.',
+    exportBrowserUnsupported: 'Dieser Browser unterstützt den lokalen Excel-Export nicht.',
 
     error: function (message) {
         const error = new Error(message);

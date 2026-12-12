@@ -10,6 +10,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         'Ext.pivot.Aggregators',
         'Ext.pivot.matrix.Local',
         'Ext.pivot.plugin.Configurator',
+        'Ext.pivot.plugin.Exporter',
         'Ext.window.Toast'
     ],
 
@@ -168,14 +169,17 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                 }
             } while (rows.length < total);
 
+            const features = configuratorFields ? this.createConfiguratorConfig(
+                configuratorFields.filter(field => rows.length === 0 || Object.prototype.hasOwnProperty.call(rows[0], field.dataIndex)),
+                presetId, settings.personalFilters
+            ) : {};
+            if (settings.exporter) this.addExporterConfig(features, presetId);
+
             this.add({
                 xtype: 'pivotgrid',
                 emptyText: texts.emptyText,
                 ...(presetId !== null ? { title: Ext.String.htmlEncode(settings.title) } : {}),
-                ...(configuratorFields ? this.createConfiguratorConfig(
-                    configuratorFields.filter(field => rows.length === 0 || Object.prototype.hasOwnProperty.call(rows[0], field.dataIndex)),
-                    presetId, settings.personalFilters
-                ) : {}),
+                ...features,
                 matrix: {
                     type: 'local',
                     viewLayoutType: 'outline',
@@ -245,6 +249,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             title,
             tablename: dataset,
             configurator: config.configurator === true,
+            exporter: config.exporter === true,
             personalFilters: options.pivotFilters,
             language: config.language,
             maxRows: config.maxRows,
@@ -313,6 +318,10 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         return {
             plugins: [{ ptype: 'pivotconfigurator', fields, refreshDelay: 0 }],
             listeners: {
+                showconfigpanel: {
+                    fn: panel => panel.collapse(panel.dock, false),
+                    single: true
+                },
                 beforeshowpivotsettings: () => false,
                 beforeshowconfigfieldsettings: (_panel, { container }) => {
                     ['header', 'align', 'formatter'].forEach(name => container.down('[name=' + name + ']')?.hide());
@@ -338,6 +347,65 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                 handler: button => this.savePersonalView(button, presetId, personalFilters)
             }]
         };
+    },
+
+    addExporterConfig: function (features, presetId) {
+        const texts = Tualo.DSPivotPanel.locale.De;
+        const updateState = (grid, ready) => {
+            grid.pivotExportReady = ready;
+            const button = grid.down('#pivotExport');
+            if (button) button.setDisabled(!ready || button.pivotExportPending === true);
+        };
+        (features.plugins ??= []).push({ ptype: 'pivotexporter' });
+        Object.assign(features.listeners ??= {}, {
+            pivotstart: function () { updateState(this, false); },
+            pivotdone: function () { updateState(this, true); },
+            dataready: (grid, { exporter }) => {
+                const matrix = grid.getMatrix();
+                if (matrix.leftAxis.dimensions.getCount()) return;
+
+                // Sencha writes the total label into the first cell even without a row-label column.
+                const firstDataIndex = columns => {
+                    for (const column of columns) {
+                        if (column.group && !column.group.expanded && !column.subTotal) continue;
+                        const index = column.dataIndex || (column.columns && firstDataIndex(column.columns));
+                        if (index) return index;
+                    }
+                };
+                const index = firstDataIndex(matrix.getColumnHeaders());
+                if (!index) return;
+                exporter.getData().getSummaries()?.each((row, i) => {
+                    const value = matrix.totals[i].record.get(index);
+                    row.getCells().getAt(0).setValue(matrix.showZeroAsBlank && (value == null || value === 0) ? '' : value);
+                });
+            }
+        });
+        (features.tbar ??= []).push({
+            itemId: 'pivotExport',
+            text: texts.exportXlsx,
+            disabled: true,
+            handler: async button => {
+                const grid = button.up('pivotgrid');
+                if (!grid.pivotExportReady || button.pivotExportPending) return;
+                if (Ext.exporter.File.requiresPopup() || !Ext.exporter.File.saveBlobAs) {
+                    Ext.toast(texts.exportBrowserUnsupported);
+                    return;
+                }
+                button.pivotExportPending = true;
+                button.disable();
+                try {
+                    await grid.saveDocumentAs({ type: 'xlsx', fileName: `${presetId}.xlsx`, onlyExpandedNodes: true });
+                } catch (error) {
+                    console.error(texts.exportFailed, error);
+                    if (!grid.destroyed && !grid.destroying) Ext.toast(texts.exportFailed);
+                } finally {
+                    if (!button.destroyed && !button.destroying) {
+                        button.pivotExportPending = false;
+                        button.setDisabled(!grid.pivotExportReady);
+                    }
+                }
+            }
+        });
     },
 
     savePersonalView: async function (button, presetId, personalFilters) {

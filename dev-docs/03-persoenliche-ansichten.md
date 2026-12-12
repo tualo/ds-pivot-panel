@@ -9,7 +9,7 @@
 
 ## Optionaler Classic-Konfigurator
 
-In der JSON-Konfiguration der zentralen Vorlage `"configurator": true` ergänzen. Der Konfigurator wird beim Öffnen der Vorlage direkt angezeigt. Ohne diese Option gibt es weder Konfigurator noch Speichern-Button; vorhandene persönliche Einstellungen werden weiterhin geladen.
+In der JSON-Konfiguration der zentralen Vorlage `"configurator": true` ergänzen. Der Konfigurator startet eingeklappt und lässt sich über den Pfeil am rechten Rand öffnen. Ohne diese Option gibt es weder Konfigurator noch Speichern-Button; vorhandene persönliche Einstellungen werden weiterhin geladen.
 
 Die deutschen Texte des Panels und der Sencha-Pivot-Oberfläche stehen in
 [De.js](../src/js/classic/locale/De.js) und werden im Classic-Build automatisch
@@ -22,6 +22,20 @@ Zur Auswahl stehen aktive DS-Listenspalten mit DS-Modellfeld und lesbaren Daten.
 Änderungen an Achsen, Kennzahlen und lokalen Beschriftungs- und Wertfiltern (einschließlich Top/Bottom-Filtern) werden zunächst nur im Browser angewendet. **Persönliche Ansicht speichern** übernimmt die aktuelle Einstellung für den angemeldeten Nutzer. Lokale Filter gehören zur jeweiligen Achsendimension und sind keine `pivotFilters` für die DS-Abfrage. Spaltenbeschriftung, Formatierung und Matrix-Layout sind nicht persönlich editierbar. Falls ein Wertfilter eine Kennzahl verwendet, muss der Filter vor der Kennzahl entfernt werden.
 
 Zum Ausprobieren `configurator` in der November-Vorlage aktivieren, die Vorlage öffnen, eine Achse und einen lokalen Filter ändern, speichern und dieselbe Vorlage erneut öffnen. Die zentrale Vorlage und die Ansicht eines anderen Nutzers bleiben unverändert. Für diese Erweiterung ist keine SQL-Migration erforderlich; der Classic-Build muss aktualisiert werden.
+
+## Optionaler Excel-Export (Classic)
+
+In der JSON-Konfiguration der zentralen Vorlage `"exporter": true` ergänzen.
+Die Option funktioniert mit und ohne Konfigurator. **Excel exportieren** lädt
+das aktuell berechnete, gefilterte Pivot-Ergebnis als `<vorlagen-id>.xlsx`
+herunter. Eingeklappte Gruppen werden nicht aufgeklappt. Die Datei enthält das
+aggregierte Ergebnis, keine Rohdaten und keine native Excel-Pivot-Tabelle.
+Der Download erfolgt lokal im Browser, ohne Upload. Unterstützt der Browser
+den lokalen Download über Sencha nicht, erscheint ein Hinweis.
+
+Zum Ausprobieren den Classic-Build aktualisieren, eine Vorlage mit aktivem
+Export öffnen und die Werte in der XLSX mit dem Pivot vergleichen. Es ist
+keine SQL-Migration nötig.
 
 ## Installation
 
