@@ -65,6 +65,7 @@ test('uses the complete DS result at the row limit and creates a local matrix wi
         ['./ds/sales/read', 2, 2, 1, 'DE', 0]
     ]);
     assert.deepEqual(JSON.parse(requests[0].params.returnfields), ['company', 'value']);
+    assert.ok(requests.every(({ params }) => params.syntheticid === 1));
     assert.equal(requests[1].params.filter, JSON.stringify(panel.getPivotFilters()));
     assert.equal(requests[1].params.sort, '[{"property":"__id","direction":"ASC"}]');
     assert.equal(rendered.length, 1);
@@ -72,6 +73,7 @@ test('uses the complete DS result at the row limit and creates a local matrix wi
     const { matrix } = rendered[0];
     assert.equal(matrix.type, 'local');
     assert.equal(matrix.store.model, model);
+    assert.equal(matrix.store.proxy.type, 'memory');
     assert.deepEqual(JSON.parse(JSON.stringify(matrix.store.data)), [row(1), row(2), row(3)]);
     assert.deepEqual(JSON.parse(JSON.stringify(matrix.leftAxis)), [
         { dataIndex: 'company', header: 'Firma &lt;DE&gt;', width: 140 }

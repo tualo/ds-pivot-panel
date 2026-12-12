@@ -4,6 +4,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
     requires: [
         'Ext.Ajax',
         'Ext.data.Store',
+        'Ext.data.proxy.Memory',
         'Ext.pivot.Grid',
         'Ext.pivot.Aggregators',
         'Ext.pivot.matrix.Local'
@@ -12,6 +13,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
     layout: 'fit',
 
     config: {
+        presetId: null,
         tablename: null,
         language: null,
         maxRows: null,
@@ -30,14 +32,24 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
     loadPivot: async function () {
         this.setLoading('Pivot-Daten werden geladen …');
         try {
-            const tablename = this.getTablename();
-            const maxRows = this.getMaxRows();
-            const pageSize = this.getPageSize();
-            const language = this.getLanguage();
+            const presetId = this.getPresetId();
+            const settings = presetId === null ? {
+                tablename: this.getTablename(),
+                maxRows: this.getMaxRows(),
+                pageSize: this.getPageSize(),
+                language: this.getLanguage(),
+                leftAxis: this.getLeftAxis(),
+                topAxis: this.getTopAxis(),
+                aggregate: this.getAggregate(),
+                pivotFilters: this.getPivotFilters()
+            } : await this.loadPreset(presetId);
+            if (this.destroyed || this.destroying) return;
+
+            const { tablename, language, maxRows, pageSize = 1000, pivotFilters: filters = null } = settings;
             const axes = {
-                leftAxis: this.getLeftAxis() ?? [],
-                topAxis: this.getTopAxis() ?? [],
-                aggregate: this.getAggregate()
+                leftAxis: settings.leftAxis ?? [],
+                topAxis: settings.topAxis ?? [],
+                aggregate: settings.aggregate
             };
             if (typeof tablename !== 'string' || !/^\w+$/.test(tablename) ||
                 typeof language !== 'string' || !language.trim() ||
@@ -64,9 +76,9 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                 language,
                 limit: Math.min(pageSize, maxRows),
                 returnfields: Ext.encode(fields),
+                syntheticid: 1,
                 sort: Ext.encode([{ property: '__id', direction: 'ASC' }])
             };
-            const filters = this.getPivotFilters();
             if (filters !== null) {
                 if (!Array.isArray(filters)) {
                     throw new Error('Die Pivot-Filter müssen als Liste angegeben werden.');
@@ -115,11 +127,12 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
 
             this.add({
                 xtype: 'pivotgrid',
+                ...(presetId !== null ? { title: Ext.String.htmlEncode(settings.title) } : {}),
                 matrix: {
                     type: 'local',
                     viewLayoutType: 'outline',
                     rowSubTotalsPosition: 'last',
-                    store: { type: 'store', model, data: rows, autoDestroy: true },
+                    store: { type: 'store', model, data: rows, proxy: { type: 'memory' }, autoDestroy: true },
                     ...dimensions
                 }
             });
@@ -137,6 +150,40 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             this.pivotRequest = null;
             if (!this.destroyed && !this.destroying) this.setLoading(false);
         }
+    },
+
+    loadPreset: async function (presetId) {
+        if (typeof presetId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(presetId)) {
+            throw new Error('Die Pivot-Vorlagen-ID ist ungültig.');
+        }
+        this.pivotRequest = Ext.Ajax.request({
+            url: './ds/ds_pivot_panel_preset/read/' + presetId,
+            method: 'GET'
+        });
+        const response = Ext.decode((await this.pivotRequest).responseText);
+        this.pivotRequest = null;
+        if (response?.success !== true || !Array.isArray(response.data) ||
+            response.data.length !== 1 || response.data[0]?.id !== presetId) {
+            throw new Error('Die Pivot-Vorlage wurde nicht gefunden oder ist nicht lesbar.');
+        }
+
+        const { title, dataset, configuration } = response.data[0];
+        const config = typeof configuration === 'string' ? Ext.decode(configuration, true) : null;
+        if (typeof title !== 'string' || !title.trim() || !config ||
+            typeof config !== 'object' || Array.isArray(config)) {
+            throw new Error('Die gespeicherte Pivot-Vorlage ist ungültig.');
+        }
+        return {
+            title,
+            tablename: dataset,
+            language: config.language,
+            maxRows: config.maxRows,
+            pageSize: config.pageSize,
+            pivotFilters: config.pivotFilters,
+            leftAxis: config.leftAxis,
+            topAxis: config.topAxis,
+            aggregate: config.aggregate
+        };
     },
 
     createDimensions: function (axes, labels) {

@@ -5,7 +5,7 @@
   "license": "MIT",
   "require": {
     "tualo/ds": "^1.8.241",
-    "tualo/dsx": "^1.0.27",
+    "tualo/dsx": "^1.0.28",
     "tualo/extjscmplr": "^1.0.6"
   },
   "autoload": {
@@ -16,5 +16,5 @@
       "src/functions.php"
     ]
   },
-  "version": "1.0.1"
+  "version": "1.0.2"
 }
