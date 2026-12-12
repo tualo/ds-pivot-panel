@@ -1,0 +1,19 @@
+{
+  "name": "tualo/ds-pivot-panel",
+  "description": "Local Ext JS Classic pivot panel for Tualo datasets",
+  "type": "library",
+  "license": "MIT",
+  "require": {
+    "tualo/ds": "^1.8.241",
+    "tualo/dsx": "^1.0.27",
+    "tualo/extjscmplr": "^1.0.6"
+  },
+  "autoload": {
+    "psr-4": {
+      "Tualo\\Office\\DSPivotPanel\\": "src/"
+    },
+    "files": [
+      "src/functions.php"
+    ]
+  }
+}

@@ -1,0 +1,118 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '../src/js/classic/Panel.js'), 'utf8');
+const labels = [
+    { dataIndex: 'company', label: 'Firma <DE>', width: '140' },
+    { dataIndex: 'value', label: 'Betrag', align: 'right' }
+];
+const row = id => ({ __id: String(id), company: 'A', value: id });
+
+function setup(pages) {
+    const requests = [];
+    const rendered = [];
+    const errors = [];
+    const model = { getField: name => ['company', 'value'].includes(name) };
+    let panel;
+    vm.runInNewContext(source, {
+        Ext: {
+            define: (_name, definition) => { panel = definition; },
+            ClassManager: { get: name => name === 'Tualo.DataSets.model.Sales' ? model : null },
+            encode: JSON.stringify,
+            decode: JSON.parse,
+            String: { htmlEncode: value => value.replaceAll('<', '&lt;').replaceAll('>', '&gt;') },
+            pivot: { Aggregators: { sumText: 'Sum', sum() {} } },
+            Ajax: {
+                async request(options) {
+                    assert.equal(rendered.length, 0, 'never render a partially loaded pivot');
+                    assert.ok(pages.length, 'unexpected page request');
+                    requests.push(options);
+                    return { responseText: JSON.stringify({ success: true, ...pages.shift() }) };
+                }
+            }
+        },
+        console: { error: (...args) => errors.push(args) }
+    });
+    Object.assign(panel, {
+        getTablename: () => 'sales',
+        getLanguage: () => 'DE',
+        getMaxRows: () => 3,
+        getPageSize: () => 2,
+        getPivotFilters: () => [{ property: 'company', operator: 'eq', value: 'A' }],
+        getLeftAxis: () => [{ dataIndex: 'company' }],
+        getTopAxis: () => null,
+        getAggregate: () => [{ dataIndex: 'value', aggregator: 'sum' }],
+        add: item => rendered.push(item),
+        setLoading: loading => { panel.loading = loading; }
+    });
+    return { panel, model, requests, rendered, errors };
+}
+
+test('uses the complete DS result at the row limit and creates a local matrix with DS labels', async () => {
+    const { panel, model, requests, rendered, errors } = setup([
+        { total: 3, data: [row(1), row(2)], labels: { list: labels } },
+        { total: 3, data: [row(3)] }
+    ]);
+    await panel.loadPivot();
+
+    assert.deepEqual(requests.map(({ url, params }) => [
+        url, params.start, params.limit, params.count, params.language, params.labels
+    ]), [
+        ['./ds/sales/read', 0, 2, 1, 'DE', 1],
+        ['./ds/sales/read', 2, 2, 1, 'DE', 0]
+    ]);
+    assert.deepEqual(JSON.parse(requests[0].params.returnfields), ['company', 'value']);
+    assert.equal(requests[1].params.filter, JSON.stringify(panel.getPivotFilters()));
+    assert.equal(requests[1].params.sort, '[{"property":"__id","direction":"ASC"}]');
+    assert.equal(rendered.length, 1);
+    assert.equal(rendered[0].xtype, 'pivotgrid');
+    const { matrix } = rendered[0];
+    assert.equal(matrix.type, 'local');
+    assert.equal(matrix.store.model, model);
+    assert.deepEqual(JSON.parse(JSON.stringify(matrix.store.data)), [row(1), row(2), row(3)]);
+    assert.deepEqual(JSON.parse(JSON.stringify(matrix.leftAxis)), [
+        { dataIndex: 'company', header: 'Firma &lt;DE&gt;', width: 140 }
+    ]);
+    assert.deepEqual(JSON.parse(JSON.stringify(matrix.aggregate)), [
+        { dataIndex: 'value', header: 'Betrag', align: 'right', aggregator: 'sum' }
+    ]);
+    assert.equal(panel.loading, false);
+    assert.deepEqual(errors, []);
+});
+
+test('stops after the first response if total exceeds the explicit limit', async () => {
+    const { panel, requests, rendered } = setup([{ total: 4, data: [row(1), row(2)] }]);
+    await panel.loadPivot();
+
+    assert.equal(requests.length, 1);
+    assert.equal(rendered.length, 1);
+    assert.equal(rendered[0].xtype, 'component');
+    assert.match(rendered[0].html, /4 Zeilen.*höchstens 3/);
+});
+
+test('does not render a pivot when the second page is incomplete', async () => {
+    const { panel, requests, rendered } = setup([
+        { total: 3, data: [row(1), row(2)], labels: { list: labels } },
+        { total: 3, data: [] }
+    ]);
+    await panel.loadPivot();
+
+    assert.equal(requests.length, 2);
+    assert.equal(rendered.length, 1);
+    assert.equal(rendered[0].xtype, 'component');
+    assert.match(rendered[0].html, /unvollständig/);
+});
+
+test('rejects a pivot dimension without an active DS label in the chosen language', async () => {
+    const { panel, rendered } = setup([
+        { total: 0, data: [], labels: { list: [labels[0]] } }
+    ]);
+    await panel.loadPivot();
+
+    assert.equal(rendered.length, 1);
+    assert.equal(rendered[0].xtype, 'component');
+    assert.match(rendered[0].html, /value.*fehlt eine aktive DS-Listenbeschriftung/);
+});
