@@ -48,7 +48,7 @@ Ext.define('Tualo.DSPivotPanel.List', {
         if (panel) this.remove(panel, true);
     },
 
-    loadListReplacement: function ({ referencedList, reference, filters, extraParams }) {
+    loadListReplacement: function ({ referencedList, reference, filters, extraParams, register }) {
         this.clearListReplacement();
         if (referencedList && reference === null) return;
 
@@ -56,6 +56,7 @@ Ext.define('Tualo.DSPivotPanel.List', {
             xtype: 'ds_pivot_panel',
             itemId: 'pivotList',
             presetId: this.pivotPresetId,
+            ...(register ? { listeners: { added: { fn: register, single: true } } } : {}),
             listContext: {
                 tablename: this.tablename,
                 reference,

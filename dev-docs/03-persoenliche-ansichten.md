@@ -37,6 +37,16 @@ Zum Ausprobieren den Classic-Build aktualisieren, eine Vorlage mit aktivem
 Export öffnen und die Werte in der XLSX mit dem Pivot vergleichen. Es ist
 keine SQL-Migration nötig.
 
+## Schaltflächen im DS
+
+Wird das Pivot über `setDsPanel` mit der DS-Toolbar verbunden, übernehmen
+**Speichern** und **Exportieren** dort die aktivierten Pivot-Aktionen.
+**Speichern** speichert nur die persönliche Pivot-Ansicht, nicht den
+DS-Datensatz. **Exportieren** lädt das Pivot-Ergebnis herunter, nicht die
+DS-Rohdaten. Die jeweils ersetzte Schaltfläche im Pivot wird ausgeblendet.
+Außerhalb des DS bleiben die eigenen Schaltflächen unverändert.
+Die Integration benötigt DS ab Version `1.8.245` und einen neuen Classic-Build.
+
 ## Installation
 
 `./tm install-sql-ds-pivot-panel --client <mandant>` erneut ausführen, dann den Classic-Build mit `./tm compile --client <mandant>` aktualisieren.

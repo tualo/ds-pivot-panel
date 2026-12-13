@@ -30,6 +30,7 @@ function setup(pages) {
     Object.assign(context, {
         Ext: {
             define: (_name, definition) => { panel = definition; },
+            destroy: handles => handles?.forEach(handle => handle.destroy()),
             ClassManager: { get: name => name === 'Tualo.DataSets.model.Sales' ? model : null },
             isDate: value => value instanceof Date,
             encode: JSON.stringify,
@@ -78,6 +79,63 @@ test('shows a German fallback without exposing technical error text', async () =
     await panel.loadPivot();
     assert.equal(rendered[0].html, 'Die Pivot-Daten konnten nicht geladen werden.');
     assert.equal(errors[0][1], error);
+});
+
+test('routes DS save and export only while the embedded pivot owns the toolbar', () => {
+    const { panel } = setup([]);
+    const actions = [];
+    const localToolbar = { setHidden: value => { localToolbar.hidden = value; } };
+    const localSave = { setHidden: value => { localSave.hidden = value; }, up: () => localToolbar };
+    const localExport = { setHidden: value => { localExport.hidden = value; }, up: () => localToolbar };
+    const grid = {
+        pivotSave: {},
+        pivotExport: {},
+        pivotExportReady: false,
+        down: id => id === '#pivotSave' ? localSave : localExport
+    };
+    const handles = [];
+    const on = listeners => {
+        const handle = { listeners, destroy() { this.destroyed = true; } };
+        handles.push(handle);
+        return handle;
+    };
+    let state;
+    const host = { on, getViewModel: () => ({ set: (_key, value) => { state = value; } }) };
+    const list = { on, ownerCt: host };
+    Object.assign(panel, {
+        on, ownerCt: list, rendered: true, getComponent: () => grid,
+        savePersonalView: value => actions.push(['save', value]),
+        exportPivot: value => actions.push(['export', value]),
+        callParent() {}
+    });
+    assert.equal(localSave.hidden, undefined);
+    panel.setDsPanel(host, { getComponent: () => ({}) });
+    assert.equal(state.save, 'ready');
+    assert.equal(state.export, 'disabled');
+    assert.equal(localSave.hidden, true);
+    assert.equal(localExport.hidden, true);
+    assert.equal(localToolbar.hidden, true);
+    grid.pivotExportReady = true;
+    panel.syncDsActions();
+    assert.equal(state.export, 'ready');
+    const { beforesave, beforeexport } = handles[0].listeners;
+    assert.equal(beforesave.call(panel), false);
+    assert.equal(beforeexport.call(panel), false);
+    assert.deepEqual(actions, [['save', grid], ['export', grid]]);
+    list.collapsed = 'top';
+    panel.syncDsActions();
+    assert.equal(state, null);
+    assert.equal(beforeexport.call(panel), undefined);
+    assert.equal(actions.length, 2);
+    list.collapsed = false;
+    delete grid.pivotExport;
+    panel.syncDsActions();
+    assert.equal(state.export, 'hidden');
+    assert.equal(beforeexport.call(panel), false);
+    assert.equal(actions.length, 2);
+    panel.onDestroy();
+    assert.equal(state, null);
+    assert.ok(handles.every(handle => handle.destroyed));
 });
 
 test('uses the complete DS result at the row limit and creates a local matrix with DS labels', async () => {
@@ -164,11 +222,16 @@ test('replaces the pivot instance on a parent change and removes it when the par
             current = null;
         }
     });
-    const load = reference => list.loadListReplacement({ referencedList: true, reference, filters: [], extraParams: {} });
+    let registered;
+    const load = reference => list.loadListReplacement({
+        referencedList: true, reference, filters: [], extraParams: {}, register: panel => { registered = panel; }
+    });
     load(null);
     assert.equal(current, undefined);
     load({ company: 'A' });
     const first = current;
+    first.listeners.added.fn(first);
+    assert.equal(registered, first);
     load({ company: 'B' });
     assert.deepEqual(destroyed, [first]);
     assert.equal(current.presetId, 'sales-de');
@@ -287,18 +350,16 @@ test('an enabled preset loads additional DS list fields and round trips local va
     assert.equal(grid.matrix.aggregate[0].id, 'total');
     assert.deepEqual(JSON.parse(JSON.stringify(grid.matrix.leftAxis[0].filter)), filter);
 
-    const button = {
-        up: () => ({
-            getMatrix: () => ({
-                serialize: () => ({
-                    ...grid.matrix,
-                    topAxis: [{ dataIndex: 'region', header: 'Region' }]
-                })
+    Object.assign(grid, {
+        down: () => null,
+        getMatrix: () => ({
+            serialize: () => ({
+                ...grid.matrix,
+                topAxis: [{ dataIndex: 'region', header: 'Region' }]
             })
-        }),
-        disable() {},
-        enable() {}
-    };
+        })
+    });
+    const button = { up: () => grid };
     await grid.tbar[0].handler(button);
     assert.equal(requests[4].url, './ds-pivot-panel/user-view/sales-de');
     assert.equal(requests[4].method, 'PUT');

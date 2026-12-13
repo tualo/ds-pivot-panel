@@ -31,7 +31,105 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
 
     afterRender: function () {
         this.callParent(arguments);
+        this.watchDsActionVisibility();
+        this.syncDsActions();
         this.loadPivot();
+    },
+
+    setDsPanel: function (panel, toolbar) {
+        if (this.dsPanel === panel && this.dsToolbar === toolbar) return;
+        this.releaseDsActions();
+        Ext.destroy(this.dsActionListeners);
+        this.dsVisibilityWatched = false;
+        this.dsPanel = panel;
+        this.dsToolbar = toolbar;
+        const listeners = {
+            scope: this,
+            destroyable: true
+        };
+        if (!toolbar && !panel.rendered) {
+            listeners.boxready = {
+                fn: () => this.setDsPanel(panel, panel.getController().getToolbar()),
+                single: true
+            };
+        }
+        if (toolbar?.getComponent('save')) listeners.beforesave = this.onDsSave;
+        if (toolbar?.getComponent('download')) listeners.beforeexport = this.onDsExport;
+        this.dsActionListeners = [panel.on(listeners)];
+        this.watchDsActionVisibility();
+        this.syncDsActions();
+    },
+
+    watchDsActionVisibility: function () {
+        if (!this.dsPanel || !this.rendered || this.dsVisibilityWatched) return;
+        this.dsVisibilityWatched = true;
+        for (let item = this; item && item !== this.dsPanel; item = item.ownerCt) {
+            this.dsActionListeners.push(item.on({
+                show: this.syncDsActions,
+                hide: this.syncDsActions,
+                expand: this.syncDsActions,
+                collapse: this.syncDsActions,
+                scope: this,
+                destroyable: true
+            }));
+        }
+    },
+
+    releaseDsActions: function () {
+        const panel = this.dsPanel;
+        if (panel?.embeddedToolbarOwner === this) {
+            delete panel.embeddedToolbarOwner;
+            if (!panel.destroying && !panel.destroyed) panel.getViewModel().set('embeddedToolbarActions', null);
+        }
+    },
+
+    syncDsActions: function () {
+        const panel = this.dsPanel;
+        if (!this.dsToolbar || !panel || panel.destroying || panel.destroyed) return;
+        if (!this.isActiveDsPanel()) {
+            this.releaseDsActions();
+            return;
+        }
+        const grid = this.getComponent('pivotGrid');
+        const save = this.dsToolbar.getComponent('save');
+        const download = this.dsToolbar.getComponent('download');
+        if (!save && !download) return;
+        panel.embeddedToolbarOwner = this;
+        panel.getViewModel().set('embeddedToolbarActions', {
+            save: save ? (!grid?.pivotSave ? 'hidden' : grid.pivotSavePending ? 'disabled' : 'ready') : null,
+            export: download ? (!grid?.pivotExport ? 'hidden' :
+                !grid.pivotExportReady || grid.pivotExportPending ? 'disabled' : 'ready') : null
+        });
+        const localSave = grid?.down('#pivotSave');
+        const localExport = grid?.down('#pivotExport');
+        localSave?.setHidden(!!save);
+        localExport?.setHidden(!!download);
+        (localSave ?? localExport)?.up('toolbar')?.setHidden(
+            (!localSave || !!save) && (!localExport || !!download)
+        );
+    },
+
+    isActiveDsPanel: function () {
+        if (!this.rendered || this.destroying || this.destroyed) return false;
+        for (let item = this; item; item = item.ownerCt) {
+            if (item === this.dsPanel) return true;
+            if (item.hidden || item.collapsed) return false;
+        }
+        return false;
+    },
+
+    onDsSave: function () {
+        if (this.dsPanel.embeddedToolbarOwner !== this || !this.isActiveDsPanel()) return;
+        const grid = this.getComponent('pivotGrid');
+        if (grid?.pivotSave) this.savePersonalView(grid);
+        return false;
+    },
+
+    onDsExport: function () {
+        if (this.dsPanel.embeddedToolbarOwner !== this || !this.isActiveDsPanel()) return;
+        const grid = this.getComponent('pivotGrid');
+        if (grid?.pivotExport) this.exportPivot(grid);
+        return false;
     },
 
     loadPivot: async function () {
@@ -177,6 +275,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
 
             this.add({
                 xtype: 'pivotgrid',
+                itemId: 'pivotGrid',
                 emptyText: texts.emptyText,
                 ...(presetId !== null ? { title: Ext.String.htmlEncode(settings.title) } : {}),
                 ...features,
@@ -188,6 +287,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                     ...dimensions
                 }
             });
+            this.syncDsActions();
         } catch (error) {
             if (this.destroyed || this.destroying) return;
             console.error(texts.loadFailed, error);
@@ -316,6 +416,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
     createConfiguratorConfig: function (fields, presetId, personalFilters) {
         const texts = Tualo.DSPivotPanel.locale.De;
         return {
+            pivotSave: { presetId, personalFilters },
             plugins: [{ ptype: 'pivotconfigurator', fields, refreshDelay: 0 }],
             listeners: {
                 showconfigpanel: {
@@ -343,8 +444,9 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                 }
             },
             tbar: [{
+                itemId: 'pivotSave',
                 text: texts.savePersonalView,
-                handler: button => this.savePersonalView(button, presetId, personalFilters)
+                handler: button => this.savePersonalView(button.up('pivotgrid'))
             }]
         };
     },
@@ -354,8 +456,10 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         const updateState = (grid, ready) => {
             grid.pivotExportReady = ready;
             const button = grid.down('#pivotExport');
-            if (button) button.setDisabled(!ready || button.pivotExportPending === true);
+            if (button) button.setDisabled(!ready || grid.pivotExportPending === true);
+            this.syncDsActions();
         };
+        features.pivotExport = { presetId };
         (features.plugins ??= []).push({ ptype: 'pivotexporter' });
         Object.assign(features.listeners ??= {}, {
             pivotstart: function () { updateState(this, false); },
@@ -384,35 +488,47 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             itemId: 'pivotExport',
             text: texts.exportXlsx,
             disabled: true,
-            handler: async button => {
-                const grid = button.up('pivotgrid');
-                if (!grid.pivotExportReady || button.pivotExportPending) return;
-                if (Ext.exporter.File.requiresPopup() || !Ext.exporter.File.saveBlobAs) {
-                    Ext.toast(texts.exportBrowserUnsupported);
-                    return;
-                }
-                button.pivotExportPending = true;
-                button.disable();
-                try {
-                    await grid.saveDocumentAs({ type: 'xlsx', fileName: `${presetId}.xlsx`, onlyExpandedNodes: true });
-                } catch (error) {
-                    console.error(texts.exportFailed, error);
-                    if (!grid.destroyed && !grid.destroying) Ext.toast(texts.exportFailed);
-                } finally {
-                    if (!button.destroyed && !button.destroying) {
-                        button.pivotExportPending = false;
-                        button.setDisabled(!grid.pivotExportReady);
-                    }
-                }
-            }
+            handler: button => this.exportPivot(button.up('pivotgrid'))
         });
     },
 
-    savePersonalView: async function (button, presetId, personalFilters) {
+    exportPivot: async function (grid) {
         const texts = Tualo.DSPivotPanel.locale.De;
-        button.disable();
+        if (!grid.pivotExportReady || grid.pivotExportPending) return;
+        if (Ext.exporter.File.requiresPopup() || !Ext.exporter.File.saveBlobAs) {
+            Ext.toast(texts.exportBrowserUnsupported);
+            return;
+        }
+        grid.pivotExportPending = true;
+        grid.down('#pivotExport')?.disable();
+        this.syncDsActions();
         try {
-            const matrix = button.up('pivotgrid').getMatrix().serialize();
+            await grid.saveDocumentAs({
+                type: 'xlsx', fileName: `${grid.pivotExport.presetId}.xlsx`,
+                matrix: true
+                //onlyExpandedNodes: true
+            });
+        } catch (error) {
+            console.error(texts.exportFailed, error);
+            if (!grid.destroyed && !grid.destroying) Ext.toast(texts.exportFailed);
+        } finally {
+            if (!grid.destroyed && !grid.destroying) {
+                grid.pivotExportPending = false;
+                grid.down('#pivotExport')?.setDisabled(!grid.pivotExportReady);
+                this.syncDsActions();
+            }
+        }
+    },
+
+    savePersonalView: async function (grid) {
+        const texts = Tualo.DSPivotPanel.locale.De;
+        if (grid.pivotSavePending) return;
+        const { presetId, personalFilters } = grid.pivotSave;
+        grid.pivotSavePending = true;
+        grid.down('#pivotSave')?.disable();
+        this.syncDsActions();
+        try {
+            const matrix = grid.getMatrix().serialize();
             if (matrix.aggregate.length === 0) {
                 Ext.toast(texts.aggregateRequired);
                 return;
@@ -435,11 +551,17 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             console.error(texts.saveFailed, error);
             if (!this.destroyed && !this.destroying) Ext.toast(texts.saveFailed);
         } finally {
-            if (!button.destroyed && !button.destroying) button.enable();
+            if (!grid.destroyed && !grid.destroying) {
+                grid.pivotSavePending = false;
+                grid.down('#pivotSave')?.enable();
+                this.syncDsActions();
+            }
         }
     },
 
     onDestroy: function () {
+        this.releaseDsActions();
+        Ext.destroy(this.dsActionListeners);
         if (this.pivotRequest) Ext.Ajax.abort(this.pivotRequest);
         this.callParent(arguments);
     }
