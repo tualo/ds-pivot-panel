@@ -3,10 +3,12 @@ delimiter ;
 INSERT INTO extjs_base_types (id, classname, baseclass, name, vendor)
 SELECT class_name, class_name, 'Tualo.DSPivotPanel.List', CONCAT('Pivot: ', id), 'Tualo'
 FROM (
-    SELECT id, CONCAT('Tualo.DSPivotPanel.preset.P', SHA2(id, 256)) AS class_name
+    SELECT id, CONVERT(CONCAT('Tualo.DSPivotPanel.preset.P', SHA2(id, 256))  )
+         AS class_name
     FROM ds_pivot_panel_preset
-    union
-    SELECT id, CONCAT('Tualo.DSPivotPanel.preset.P', toCamelCase(id)) AS class_name
+    UNION
+    SELECT id, CONVERT(CONCAT('Tualo.DSPivotPanel.preset.P', toCamelCase(id))  )
+         AS class_name
     FROM ds_pivot_panel_preset
 ) AS presets
 ON DUPLICATE KEY UPDATE classname = VALUES(classname), baseclass = VALUES(baseclass),

@@ -15,6 +15,13 @@
 
 Die ID besteht aus 1 bis 64 ASCII-Buchstaben, Ziffern, Unterstrichen oder Bindestrichen. Den Quell-Datenstamm im Dropdown **Datenstamm** auswählen. Unter **Pivot-Konfiguration → JSON** wird die Vorlage im Monaco-Editor bearbeitet. Sie enthält `language`, `maxRows` und `aggregate` sowie optional `pageSize` (Standard: 1.000), `leftAxis`, `topAxis` und `pivotFilters`.
 
+Der Mandanten-Build erzeugt für `ds.listviewbaseclass` neben dem bisherigen
+Hash-Klassennamen auch einen lesbaren Namen, etwa
+`Tualo.DSPivotPanel.preset.PSalesA` für `sales-a`. Die Umwandlung erfolgt
+wie bei der SQL-Registrierung mit der DS-Funktion `toCamelCase`. Vorlagen
+wie `sales-a` und `sales_a` dürfen deshalb nicht nebeneinander angelegt
+werden: Beide ergeben denselben Klassennamen.
+
 ### Schnelltest mit dem November-Ausschnitt
 
 Vorlagen-ID: `ze-november-2026`; Titel: `Stunden nach Warengruppe`; Datenstamm: `view_pivot_ze_test`.
