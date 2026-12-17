@@ -3,7 +3,7 @@
 ## Entscheidungen
 
 - Pro Mandant, angemeldetem Nutzer und zentraler Vorlage gibt es höchstens eine persönliche Ansicht. Der Server ermittelt den Nutzer und die Datenbank aus der Sitzung; der Aufrufer kann keinen anderen Besitzer angeben. Die Tabelle ist nicht als allgemeiner DS-Datenstamm registriert.
-- Die zentrale Vorlage bleibt die Basis. Persönlich lassen sich nur `leftAxis`, `topAxis`, `aggregate` und `pivotFilters` überschreiben. Datenstamm, Sprache, Titel, Seitengröße und Zeilengrenze bleiben zentral vorgegeben. Fehlende Schlüssel erben die aktuelle Vorlage. Eine leere Achsen- oder Filterliste hebt die entsprechende zentrale Einstellung auf; die Kennzahlenliste darf nicht leer sein.
+- Die zentrale Vorlage bleibt die Basis. Persönlich lassen sich `leftAxis`, `topAxis`, `aggregate`, `pivotFilters` sowie die Werte der konfigurierten Vorfilter (`prefilterValues`) speichern. Datenstamm, Sprache, Titel, Seitengröße und Zeilengrenze bleiben zentral vorgegeben. Fehlende Schlüssel erben die aktuelle Vorlage. Eine leere Achsen- oder Filterliste hebt die entsprechende zentrale Einstellung auf; die Kennzahlenliste darf nicht leer sein.
 - Alle Zugriffe benötigen DS-Leserechte und passende Tabellenscopes für Vorlage und Datenstamm. Die privaten Änderungen erfordern kein Schreibrecht auf der zentralen Vorlage. Wird die Vorlage gelöscht, löscht der Fremdschlüssel auch ihre persönlichen Ansichten.
 - Das Panel lädt die Overrides beim Öffnen mit `presetId` automatisch. Gibt es keine persönliche Ansicht, wird die zentrale Vorlage verwendet. Schlägt das Laden der persönlichen Ansicht fehl oder ist die API-Antwort ungültig, öffnet das Panel ebenfalls die zentrale Vorlage und protokolliert eine Warnung in der Browserkonsole. Fehler beim Laden der zentralen Vorlage oder der Quelldaten werden weiterhin angezeigt. Direkt konfigurierte Panels ohne `presetId` bleiben unverändert.
 
@@ -20,6 +20,13 @@ werden unverändert aus dem Datenstamm übernommen.
 Zur Auswahl stehen aktive DS-Listenspalten mit DS-Modellfeld und lesbaren Daten. Nur bei aktiviertem Konfigurator werden auch die verfügbaren, noch nicht in einer Achse verwendeten Spalten angefordert. Die Zeilengrenze und die geltenden DS-Lesefilter ändern sich dadurch nicht.
 
 Änderungen an Achsen, Kennzahlen und lokalen Beschriftungs- und Wertfiltern (einschließlich Top/Bottom-Filtern) werden zunächst nur im Browser angewendet. **Persönliche Ansicht speichern** übernimmt die aktuelle Einstellung für den angemeldeten Nutzer. Lokale Filter gehören zur jeweiligen Achsendimension und sind keine `pivotFilters` für die DS-Abfrage. Spaltenbeschriftung, Formatierung und Matrix-Layout sind nicht persönlich editierbar. Falls ein Wertfilter eine Kennzahl verwendet, muss der Filter vor der Kennzahl entfernt werden.
+
+Im Pivot-Listenreiter übernimmt **Persönliche Ansicht speichern** auch die mit
+**Filter anwenden** übernommenen Vorfilter. Noch nicht angewendete Eingaben
+werden nicht gespeichert. Beim Öffnen gelten die gespeicherten Werte bereits
+für die erste DS-Abfrage. Ein bewusst geleertes Feld bleibt leer, statt erneut
+den Vorgabewert zu übernehmen. Relative Datumsgrenzen werden als die konkret
+angewendeten Daten gespeichert.
 
 Zum Ausprobieren `configurator` in der November-Vorlage aktivieren, die Vorlage öffnen, eine Achse und einen lokalen Filter ändern, speichern und dieselbe Vorlage erneut öffnen. Die zentrale Vorlage und die Ansicht eines anderen Nutzers bleiben unverändert. Für diese Erweiterung ist keine SQL-Migration erforderlich; der Classic-Build muss aktualisiert werden.
 

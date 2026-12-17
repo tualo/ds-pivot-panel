@@ -104,18 +104,32 @@ class UserView extends RouteWrapper
             throw new \DomainException('Die persönliche Pivot-Ansicht muss ein nicht leeres JSON-Objekt sein.', 400);
         }
         foreach ($config as $key => $items) {
-            if (!in_array($key, ['leftAxis', 'topAxis', 'aggregate', 'pivotFilters'], true) ||
+            if (!in_array($key, ['leftAxis', 'topAxis', 'aggregate', 'pivotFilters', 'prefilterValues'], true) ||
                 !is_array($items) || ($key === 'aggregate' && !$items)) {
                 throw new \DomainException('Die persönliche Pivot-Ansicht enthält ungültige Einstellungen.', 400);
             }
             foreach ($items as $item) {
                 if (!$item instanceof \stdClass ||
                     ($key !== 'pivotFilters' && (!is_string($item->dataIndex ?? null) || $item->dataIndex === '')) ||
+                    ($key === 'prefilterValues' && (!property_exists($item, 'value') || !self::isPrefilterValue($item->value))) ||
                     ($key === 'aggregate' && (!is_string($item->aggregator ?? null) || $item->aggregator === ''))) {
                     throw new \DomainException('Die persönliche Pivot-Ansicht enthält ungültige Einträge.', 400);
                 }
             }
         }
         return $body;
+    }
+
+    private static function isPrefilterValue(mixed $value): bool
+    {
+        if (!is_array($value)) {
+            return $value === null || is_scalar($value);
+        }
+        foreach ($value as $entry) {
+            if ($entry !== null && !is_scalar($entry)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

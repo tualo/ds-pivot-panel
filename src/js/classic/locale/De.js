@@ -24,6 +24,7 @@ Ext.define('Tualo.DSPivotPanel.locale.De', {
     invalidPrefilterConfiguration: 'Die Vorfilter-Konfiguration muss ein JSON-Objekt mit einer Liste von Formularfeldern sein.',
     invalidPrefilterField: 'Jedes Vorfilter-Feld benötigt einen dataIndex mit einem gültigen DS-Feldnamen.',
     invalidPrefilterValues: 'Bitte geben Sie gültige Vorfilter ein und wenden Sie die Filter an.',
+    prefilterValueFallback: 'Ein gespeicherter Vorfilter ist nicht mehr gültig; der Vorgabewert wird verwendet.',
     applyPrefilters: 'Filter anwenden',
     invalidPage: 'Der Datenstamm hat keine gültige Pivot-Datenseite geliefert.',
     rowLimit: (total, maxRows) => `Der Datenstamm liefert ${total} Zeilen. Erlaubt sind höchstens ${maxRows}.`,

@@ -44,7 +44,7 @@ Ext.define('Tualo.DSPivotPanel.List', {
         this.callParent(arguments);
     },
 
-    preparePrefilters: function (configuration, model) {
+    preparePrefilters: function (configuration, model, savedValues) {
         const texts = Tualo.DSPivotPanel.locale.De;
         if (configuration == null || configuration === '') return [];
         const config = typeof configuration === 'string' ? Ext.decode(configuration, true) : configuration;
@@ -69,12 +69,35 @@ Ext.define('Tualo.DSPivotPanel.List', {
                 throw texts.error(texts.invalidPrefilterField);
             }
             this.prefilterForm = form;
+            if (savedValues?.length) this.restorePrefilterValues(fields, savedValues);
         }
 
         // The current load's filter snapshot predates the form's initial values.
         if (this.prefilters) return [];
         if (!this.prefilterForm.getForm().isValid()) throw texts.error(texts.invalidPrefilterValues);
         return this.setPrefilters();
+    },
+
+    restorePrefilterValues: function (fields, savedValues) {
+        const remaining = savedValues.slice();
+        for (const field of fields) {
+            if (field.disabled) continue;
+            const index = remaining.findIndex(entry => entry.dataIndex === field.dataIndex);
+            if (index === -1) continue;
+            const [{ value }] = remaining.splice(index, 1);
+            const original = field.getValue();
+            try {
+                const restored = field.isXType('datefield') && value !== null
+                    ? Ext.Date.parse(value, 'c', true)
+                    : value;
+                if (restored === null && value !== null) throw new Error('Invalid saved date');
+                field.setValue(restored);
+                if (!field.isValid()) throw new Error('Saved value is not valid for the current field');
+            } catch (error) {
+                field.setValue(original);
+                console.warn(Tualo.DSPivotPanel.locale.De.prefilterValueFallback, field.dataIndex, error);
+            }
+        }
     },
 
     applyPrefilters: function () {
@@ -85,9 +108,10 @@ Ext.define('Tualo.DSPivotPanel.List', {
 
     setPrefilters: function () {
         const store = this.getStore();
-        const filters = this.prefilterForm.getForm().getFields().getRange().flatMap(field => {
-            if (field.disabled) return [];
-            const value = field.getValue();
+        const entries = this.prefilterForm.getForm().getFields().getRange()
+            .filter(field => !field.disabled)
+            .map(field => ({ field, value: field.getValue() }));
+        const filters = entries.flatMap(({ field, value }) => {
             const property = field.dataIndex;
             if (field.isXType('tualo_daterange')) {
                 if (value[0] == null) return [];
@@ -110,6 +134,10 @@ Ext.define('Tualo.DSPivotPanel.List', {
             ...filter, id: `${this.getId()}-prefilter-${index}`
         }));
         if (this.prefilters.length) store.addFilter(this.prefilters, true);
+        this.prefilterValues = entries.map(({ field, value }) => ({
+            dataIndex: field.dataIndex,
+            value: Ext.isDate(value) ? Ext.Date.format(value, 'c') : Array.isArray(value) ? value.slice() : value ?? null
+        }));
         return filters;
     },
 
@@ -137,7 +165,8 @@ Ext.define('Tualo.DSPivotPanel.List', {
                 tablename: this.tablename,
                 reference,
                 filters,
-                preparePrefilters: (configuration, model) => this.preparePrefilters(configuration, model),
+                preparePrefilters: (configuration, model, values) => this.preparePrefilters(configuration, model, values),
+                getPrefilterValues: () => this.prefilterValues,
                 search: extraParams.search,
                 filter_by_search: extraParams.filter_by_search,
                 fulltext: extraParams.fulltext,

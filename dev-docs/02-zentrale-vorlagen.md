@@ -51,7 +51,8 @@ den übrigen DS- und Pivot-Vorlagenfiltern kombiniert.
    `pivot_summary` hinterlegen und in **PugJS-Files** für den Browser freigeben.
 2. In der **Pivot-Konfiguration → JSON** der Vorlage `"template": "pivot_summary"`
    ergänzen. Gemeint ist die Vorlagen-ID, nicht ein Dateipfad.
-3. Im Pivot **Druckvorschau** öffnen und im Vorschaufenster **Drucken** wählen.
+3. Im Pivot-Titel das Druckersymbol **Druckvorschau** wählen und im
+   Vorschaufenster auf **Drucken** klicken.
    Ohne `template` bleibt der Pivot unverändert.
 
 Die Vorlage erhält `pivot.title`, `pivot.columns` (sichtbare Spaltenüberschriften

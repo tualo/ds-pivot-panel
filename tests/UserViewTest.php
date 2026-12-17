@@ -109,6 +109,11 @@ namespace {
     check(callView('PUT', '{"leftAxis":[{"dataIndex":"company"}]}')['success'], 'PUT failed');
     check(callView('PUT', '{"leftAxis":[],"pivotFilters":[]}')['success'], 'Replacement failed');
     check((array)callView('GET')['configuration'] === ['leftAxis' => [], 'pivotFilters' => []], 'Replacement was not returned');
+    $prefilters = '{"prefilterValues":[{"dataIndex":"booked_on","value":[null,null]},{"dataIndex":"company","value":""},{"dataIndex":"units","value":0}]}';
+    check(callView('PUT', $prefilters)['success'], 'Personal prefilters were not saved');
+    check(json_encode(callView('GET')['configuration']) === $prefilters, 'Personal prefilters did not round trip');
+    check(!callView('PUT', '{"prefilterValues":[{"dataIndex":"company","value":{"operator":"eq"}}]}')['success']
+        && http_response_code() === 400, 'Object values must not be accepted as prefilters');
     check(!callView('PUT', '{"maxRows":5000}')['success'] && http_response_code() === 400, 'Central row limit could be overridden');
 
     App::$session->username = 'bob';

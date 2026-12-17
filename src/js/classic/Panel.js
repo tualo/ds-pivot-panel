@@ -107,7 +107,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         localSave?.setHidden(!!save);
         localExport?.setHidden(!!download);
         (localSave ?? localExport)?.up('toolbar')?.setHidden(
-            (!localSave || !!save) && (!localExport || !!download) && !grid.down('#pivotPreview')
+            (!localSave || !!save) && (!localExport || !!download)
         );
     },
 
@@ -180,7 +180,9 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             if (fields.some(field => typeof field !== 'string' || !model.getField(field))) {
                 throw texts.error(texts.unknownFields);
             }
-            const initialPrefilters = listContext?.preparePrefilters?.(settings.prefilterConfiguration, model) ?? [];
+            const initialPrefilters = listContext?.preparePrefilters?.(
+                settings.prefilterConfiguration, model, settings.personalPrefilterValues
+            ) ?? [];
 
             const url = './ds/' + tablename + '/read';
             const scope = {};
@@ -274,6 +276,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                 configuratorFields.filter(field => rows.length === 0 || Object.prototype.hasOwnProperty.call(rows[0], field.dataIndex)),
                 presetId, settings.personalFilters
             ) : {};
+            if (features.pivotSave) features.pivotSave.prefilterValues = settings.personalPrefilterValues;
             if (settings.exporter) this.addExporterConfig(features, presetId);
             if (settings.template) this.addPreviewConfig(features, settings);
 
@@ -344,7 +347,8 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             });
             const personal = Ext.decode((await this.pivotRequest).responseText);
             if (personal?.success !== true || (personal.configuration !== null &&
-                (!personal.configuration || typeof personal.configuration !== 'object' || Array.isArray(personal.configuration)))) {
+                (!personal.configuration || typeof personal.configuration !== 'object' || Array.isArray(personal.configuration))) ||
+                (personal.configuration?.prefilterValues !== undefined && !Array.isArray(personal.configuration.prefilterValues))) {
                 throw texts.error(texts.invalidPersonalView);
             }
             options = personal.configuration ?? {};
@@ -362,6 +366,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             configurator: config.configurator === true,
             exporter: config.exporter === true,
             personalFilters: options.pivotFilters,
+            personalPrefilterValues: options.prefilterValues,
             language: config.language,
             maxRows: config.maxRows,
             pageSize: config.pageSize,
@@ -382,12 +387,13 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                 this.down('#pivotPreview')?.setDisabled(!ready);
             };
         }
-        (features.tbar ??= []).push({
+        (features.tools ??= []).push({
             itemId: 'pivotPreview',
-            text: texts.printPreview,
+            tooltip: texts.printPreview,
+            ariaLabel: texts.printPreview,
             iconCls: 'fa-solid fa-print',
             disabled: true,
-            handler: button => this.openPreview(button.up('pivotgrid'), template, title)
+            callback: grid => this.openPreview(grid, template, title)
         });
     },
 
@@ -635,6 +641,8 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                 configuration[axis] = matrix[axis].map(item => this.getPersonalDimension(item, axis));
             }
             if (personalFilters != null) configuration.pivotFilters = personalFilters;
+            const prefilterValues = this.getListContext()?.getPrefilterValues?.() ?? grid.pivotSave.prefilterValues;
+            if (prefilterValues != null) configuration.prefilterValues = prefilterValues;
             const response = await Ext.Ajax.request({
                 url: './ds-pivot-panel/user-view/' + presetId,
                 method: 'PUT',

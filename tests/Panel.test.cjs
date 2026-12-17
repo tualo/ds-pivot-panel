@@ -94,7 +94,7 @@ test('routes DS save and export only while the embedded pivot owns the toolbar',
         pivotSave: {},
         pivotExport: {},
         pivotExportReady: false,
-        down: id => ({ '#pivotSave': localSave, '#pivotExport': localExport, '#pivotPreview': grid.preview })[id]
+        down: id => ({ '#pivotSave': localSave, '#pivotExport': localExport })[id]
     };
     const handles = [];
     const on = listeners => {
@@ -118,9 +118,6 @@ test('routes DS save and export only while the embedded pivot owns the toolbar',
     assert.equal(localSave.hidden, true);
     assert.equal(localExport.hidden, true);
     assert.equal(localToolbar.hidden, true);
-    grid.preview = {};
-    panel.syncDsActions();
-    assert.equal(localToolbar.hidden, false);
     grid.pivotExportReady = true;
     panel.syncDsActions();
     assert.equal(state.export, 'ready');
@@ -319,7 +316,7 @@ test('uses the named preset for the data source, filters and matrix instead of i
     assert.equal(rendered[0].plugins, undefined);
 });
 
-test('applies docked preset defaults to every remote page and replaces only its own store filters', async () => {
+test('restores personal prefilters for every remote page and saves only applied values', async () => {
     const config = {
         items: [
             { xtype: 'tualo_daterange', dataIndex: 'booked_on' },
@@ -337,14 +334,18 @@ test('applies docked preset defaults to every remote page and replaces only its 
                 prefilter_configuration: JSON.stringify(config)
             }]
         },
-        { configuration: null },
+        { configuration: { prefilterValues: [
+            { dataIndex: 'company', value: '' },
+            { dataIndex: 'booked_on', value: ['2026-11-01', '2026-11-30'] }
+        ] } },
         { total: 2, data: [row(1)], labels: { list: labels } },
-        { total: 2, data: [row(2)] }
+        { total: 2, data: [row(2)] },
+        {}
     ]);
     const base = { property: 'company', operator: 'eq', value: 'A', id: 'external' };
     const active = new Map([[base.id, base]]);
     let list, docked, loads = 0, valid = true;
-    let values = [['2026-11-01', '2026-11-30'], 'A'];
+    let values = [['2026-12-01', '2026-12-31'], 'A'];
     const store = {
         addFilter(filters, suppress) {
             assert.equal(suppress, true);
@@ -378,7 +379,8 @@ test('applies docked preset defaults to every remote page and replaces only its 
                     isValid: () => valid,
                     getFields: () => ({
                         getRange: () => form.items.map(({ dataIndex, xtype }, index) => ({
-                            dataIndex, isXType: name => name === xtype, getValue: () => values[index], valueFormat: 'Y-m-d'
+                            dataIndex, isXType: name => name === xtype, getValue: () => values[index],
+                            setValue: value => { values[index] = value; }, isValid: () => valid, valueFormat: 'Y-m-d'
                         }))
                     })
                 })
@@ -387,27 +389,29 @@ test('applies docked preset defaults to every remote page and replaces only its 
     });
     const preparePrefilters = list.preparePrefilters.bind(list);
     panel.getPresetId = () => 'sales-de';
-    panel.getListContext = () => ({ tablename: 'sales', filters: [base], preparePrefilters });
+    panel.getListContext = () => ({
+        tablename: 'sales', filters: [base], preparePrefilters, getPrefilterValues: () => list.prefilterValues
+    });
     await panel.loadPivot();
 
     assert.deepEqual(errors, []);
     assert.equal(docked.dock, 'top');
     assert.deepEqual(docked.items, config.items);
+    assert.deepEqual(values, [['2026-11-01', '2026-11-30'], '']);
     for (const { params } of requests.slice(2)) {
         assert.deepEqual(JSON.parse(params.filter), [
             base,
             { property: 'booked_on', operator: '>=', value: '2026-11-01' },
-            { property: 'booked_on', operator: '<=', value: '2026-11-30' },
-            { property: 'company', operator: 'eq', value: 'A' }
+            { property: 'booked_on', operator: '<=', value: '2026-11-30' }
         ]);
     }
-    assert.equal(active.size, 4);
+    assert.equal(active.size, 3);
     assert.equal(loads, 0);
 
     values = [[null, null], 0];
     valid = false;
     docked.buttons[0].handler();
-    assert.equal(active.size, 4);
+    assert.equal(active.size, 3);
     assert.equal(loads, 0);
 
     valid = true;
@@ -417,9 +421,21 @@ test('applies docked preset defaults to every remote page and replaces only its 
         ['company', 'eq', 'A'], ['company', 'eq', 0]
     ]);
     assert.equal(preparePrefilters(config, {}).length, 0, 'later loads already include the active store filters');
+
+    values = [['2026-12-01', '2026-12-31'], 'unapplied'];
+    await panel.savePersonalView({
+        pivotSave: { presetId: 'sales-de' },
+        down: () => null,
+        getMatrix: () => ({ serialize: () => ({ leftAxis: [], topAxis: [], aggregate: [{dataIndex: 'value', aggregator: 'sum'}] }) })
+    });
+    assert.equal(requests[4].method, 'PUT');
+    assert.deepEqual(JSON.parse(JSON.stringify(requests[4].jsonData.prefilterValues)), [
+        { dataIndex: 'booked_on', value: [null, null] },
+        { dataIndex: 'company', value: 0 }
+    ]);
 });
 
-test('offers a Pug preview after the pivot calculation and uses the visible aggregate cells', async () => {
+test('offers a Pug preview in the header after the pivot calculation', async () => {
     const { panel, rendered } = setup([
         { data: [{
             id: 'sales-de', title: 'Sales', dataset: 'sales',
@@ -435,7 +451,9 @@ test('offers a Pug preview after the pivot calculation and uses the visible aggr
     await panel.loadPivot();
 
     const [config] = rendered;
-    const [preview] = config.tbar;
+    const [preview] = config.tools;
+    assert.equal(config.tbar, undefined);
+    assert.equal(preview.tooltip, 'Druckvorschau');
     assert.equal(preview.disabled, true);
     const calls = [];
     const group = { isColumn: true, text: '2026' };
@@ -463,7 +481,7 @@ test('offers a Pug preview after the pivot calculation and uses the visible aggr
             title: 'Sales', columns: ['Firma <DE>', '2026 / Summe'], rows: [['A', 42]]
         });
     };
-    preview.handler({ up: () => grid });
+    preview.callback(grid);
 });
 
 test('an enabled preset loads additional DS list fields and round trips local value filters', async () => {
@@ -472,7 +490,8 @@ test('an enabled preset loads additional DS list fields and round trips local va
     const personal = {
         leftAxis: [{ dataIndex: 'company', direction: 'DESC', filter }],
         aggregate: [{ dataIndex: 'value', id: 'total', aggregator: 'sum' }],
-        pivotFilters: personalFilters
+        pivotFilters: personalFilters,
+        prefilterValues: [{ dataIndex: 'company', value: false }]
     };
     const { panel, requests, rendered, toasts } = setup([
         {
