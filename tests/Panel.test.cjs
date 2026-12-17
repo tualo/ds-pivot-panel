@@ -18,7 +18,7 @@ function setup(pages) {
     const errors = [];
     const warnings = [];
     const toasts = [];
-    const model = { getField: name => ['company', 'value', 'region'].includes(name) };
+    const model = { getField: name => ['company', 'value', 'region', 'booked_on'].includes(name) };
     const context = vm.createContext({
         Tualo: { DSPivotPanel: { locale: {} } },
         Ext: {
@@ -311,6 +311,106 @@ test('uses the named preset for the data source, filters and matrix instead of i
     assert.equal(rendered[0].matrix.leftAxis.length, 0);
     assert.equal(rendered[0].matrix.topAxis[0].dataIndex, 'company');
     assert.equal(rendered[0].plugins, undefined);
+});
+
+test('applies docked preset defaults to every remote page and replaces only its own store filters', async () => {
+    const config = {
+        items: [
+            { xtype: 'tualo_daterange', dataIndex: 'booked_on' },
+            { xtype: 'textfield', dataIndex: 'company' }
+        ]
+    };
+    const { panel, requests, errors } = setup([
+        {
+            data: [{
+                id: 'sales-de', title: 'Sales', dataset: 'sales',
+                configuration: JSON.stringify({
+                    language: 'DE', pageSize: 1, maxRows: 2,
+                    aggregate: [{ dataIndex: 'value', aggregator: 'sum' }]
+                }),
+                prefilter_configuration: JSON.stringify(config)
+            }]
+        },
+        { configuration: null },
+        { total: 2, data: [row(1)], labels: { list: labels } },
+        { total: 2, data: [row(2)] }
+    ]);
+    const base = { property: 'company', operator: 'eq', value: 'A', id: 'external' };
+    const active = new Map([[base.id, base]]);
+    let list, docked, loads = 0, valid = true;
+    let values = [['2026-11-01', '2026-11-30'], 'A'];
+    const store = {
+        addFilter(filters, suppress) {
+            assert.equal(suppress, true);
+            filters.forEach(filter => active.set(filter.id, filter));
+        },
+        removeFilter(id, suppress) {
+            assert.equal(suppress, true);
+            active.delete(id);
+        },
+        load() { loads++; }
+    };
+    const context = {
+        Tualo: { DSPivotPanel: { locale: { De: { applyPrefilters: 'Filter anwenden' } } } },
+        Ext: {
+            define: (_name, definition) => { list = definition; },
+            decode: JSON.parse,
+            isEmpty: value => value == null || value === '' || Array.isArray(value) && !value.length,
+            isDate: value => value instanceof Date,
+            Date: { parse: value => value, format: value => value }
+        }
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/js/classic/List.js'), 'utf8'), context);
+    Object.assign(list, {
+        getStore: () => store,
+        getId: () => 'test',
+        addDocked(form) {
+            assert.equal(docked, undefined, 'the form is mounted only once');
+            docked = form;
+            return [{
+                getForm: () => ({
+                    isValid: () => valid,
+                    getFields: () => ({
+                        getRange: () => form.items.map(({ dataIndex, xtype }, index) => ({
+                            dataIndex, isXType: name => name === xtype, getValue: () => values[index], valueFormat: 'Y-m-d'
+                        }))
+                    })
+                })
+            }];
+        }
+    });
+    const preparePrefilters = list.preparePrefilters.bind(list);
+    panel.getPresetId = () => 'sales-de';
+    panel.getListContext = () => ({ tablename: 'sales', filters: [base], preparePrefilters });
+    await panel.loadPivot();
+
+    assert.deepEqual(errors, []);
+    assert.equal(docked.dock, 'top');
+    assert.deepEqual(docked.items, config.items);
+    for (const { params } of requests.slice(2)) {
+        assert.deepEqual(JSON.parse(params.filter), [
+            base,
+            { property: 'booked_on', operator: '>=', value: '2026-11-01' },
+            { property: 'booked_on', operator: '<=', value: '2026-11-30' },
+            { property: 'company', operator: 'eq', value: 'A' }
+        ]);
+    }
+    assert.equal(active.size, 4);
+    assert.equal(loads, 0);
+
+    values = [[null, null], 0];
+    valid = false;
+    docked.buttons[0].handler();
+    assert.equal(active.size, 4);
+    assert.equal(loads, 0);
+
+    valid = true;
+    docked.buttons[0].handler();
+    assert.equal(loads, 1);
+    assert.deepEqual([...active.values()].map(({ property, operator, value }) => [property, operator, value]), [
+        ['company', 'eq', 'A'], ['company', 'eq', 0]
+    ]);
+    assert.equal(preparePrefilters(config, {}).length, 0, 'later loads already include the active store filters');
 });
 
 test('an enabled preset loads additional DS list fields and round trips local value filters', async () => {

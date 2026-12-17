@@ -178,6 +178,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             if (fields.some(field => typeof field !== 'string' || !model.getField(field))) {
                 throw texts.error(texts.unknownFields);
             }
+            const initialPrefilters = listContext?.preparePrefilters?.(settings.prefilterConfiguration, model) ?? [];
 
             const url = './ds/' + tablename + '/read';
             const scope = {};
@@ -219,8 +220,8 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             if (filters !== null && !Array.isArray(filters)) {
                 throw texts.error(texts.invalidFilters);
             }
-            if (filters !== null || listContext?.filters.length) {
-                params.filter = Ext.encode([...(filters ?? []), ...(listContext?.filters ?? [])]);
+            if (filters !== null || listContext?.filters.length || initialPrefilters.length) {
+                params.filter = Ext.encode([...(filters ?? []), ...(listContext?.filters ?? []), ...initialPrefilters]);
             }
             if (listContext !== null) {
                 for (const key of ['search', 'filter_by_search', 'fulltext', 'searchfield']) {
@@ -320,7 +321,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             throw texts.error(texts.missingPreset);
         }
 
-        const { title, dataset, configuration } = response.data[0];
+        const { title, dataset, configuration, prefilter_configuration } = response.data[0];
         const config = typeof configuration === 'string' ? Ext.decode(configuration, true) : null;
         if (typeof title !== 'string' || !title.trim() || !config ||
             typeof config !== 'object' || Array.isArray(config)) {
@@ -348,6 +349,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         return {
             title,
             tablename: dataset,
+            prefilterConfiguration: prefilter_configuration,
             configurator: config.configurator === true,
             exporter: config.exporter === true,
             personalFilters: options.pivotFilters,

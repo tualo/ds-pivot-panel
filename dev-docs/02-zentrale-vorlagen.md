@@ -4,7 +4,7 @@
 
 - `ds_pivot_panel_preset` ist ein eigener DS-Datenstamm pro Mandant. Es können mehrere benannte Vorlagen für denselben Quell-Datenstamm gespeichert werden. Eine Vorlage wird ausdrücklich über ihre mandantenweit eindeutige ID ausgewählt; es gibt keine automatische Standardvorlage.
 - Im Standard darf nur die Rolle `administration` Vorlagen lesen und pflegen. Weitere Rollen können in den DS-Rechten gezielt Leserechte für den Vorlagen-Datenstamm erhalten. Eine Vorlage verleiht keine Rechte für den darin genannten Quell-Datenstamm. Beide Lesevorgänge nutzen die vorhandenen DS-Endpunkte.
-- Das Panel übernimmt ausschließlich die unten dokumentierten Einstellungen. Vorlagen enthalten kein JavaScript, keine Renderer und keine frei übergebbaren Ext-Komponentenkonfigurationen. Spaltenbeschriftungen kommen weiterhin aus dem Quell-Datenstamm.
+- Die Pivot-Konfiguration übernimmt nur die unten dokumentierten Einstellungen; sie enthält kein JavaScript und keine Renderer. Die separate Vorfilter-Konfiguration beschreibt Ext-JS-Formularfelder als JSON. Spaltenbeschriftungen kommen weiterhin aus dem Quell-Datenstamm.
 - Mit `presetId` zählt nur die zentrale Vorlage. Eine fehlende, nicht lesbare oder ungültige Vorlage erzeugt eine Fehlermeldung; das Panel fällt nicht auf Inline-Einstellungen zurück. Ohne `presetId` bleibt das bisherige Verhalten gleich.
 
 ## Installation und Pflege
@@ -21,6 +21,29 @@ Hash-Klassennamen auch einen lesbaren Namen, etwa
 wie bei der SQL-Registrierung mit der DS-Funktion `toCamelCase`. Vorlagen
 wie `sales-a` und `sales_a` dürfen deshalb nicht nebeneinander angelegt
 werden: Beide ergeben denselben Klassennamen.
+
+### Vorfilter im Listenreiter
+
+Unter **Vorfilter-Konfiguration → JSON** kann ein Formular für den Classic-
+Pivot-Listenreiter hinterlegt werden. Es erscheint oben im Reiter, wenn `items`
+eine nicht leere Liste ist. Jedes Formularfeld benötigt `dataIndex` mit dem Namen
+eines Feldes im Quell-Datenstamm.
+
+```json
+{
+  "items": [
+    { "xtype": "tualo_daterange", "fieldLabel": "Zeitraum", "dataIndex": "task_date",
+      "value": ["2026-11-01", "2026-11-30"] },
+    { "xtype": "textfield", "fieldLabel": "Warengruppe", "dataIndex": "warengruppen_name" }
+  ]
+}
+```
+
+Vorgabewerte gelten ab der ersten Datenabfrage. Änderungen werden mit **Filter
+anwenden** übernommen; ein geleertes Feld entfernt seinen Filter. Einzelwerte
+werden auf Gleichheit geprüft, Mehrfachauswahlen mit `in`. Beim Datumsbereich
+sind beide Grenzen einschließlich. Die Vorfilter werden serverseitig mit
+den übrigen DS- und Pivot-Vorlagenfiltern kombiniert.
 
 ### Schnelltest mit dem November-Ausschnitt
 
