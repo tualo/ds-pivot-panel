@@ -78,6 +78,11 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
     },
 
     releaseDsActions: function () {
+        for (const { local, tool } of Object.values(this.dsPivotTools ?? {})) {
+            if (!tool.destroyed) tool.destroy();
+            if (!local.destroying && !local.destroyed) local.show();
+        }
+        this.dsPivotTools = null;
         const panel = this.dsPanel;
         if (panel?.embeddedToolbarOwner === this) {
             delete panel.embeddedToolbarOwner;
@@ -93,8 +98,16 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             return;
         }
         const grid = this.getComponent('pivotGrid');
+        const context = this.getListContext();
         const save = this.dsToolbar.getComponent('save');
         const download = this.dsToolbar.getComponent('download');
+        const texts = Tualo.DSPivotPanel.locale.De;
+        const preview = grid?.down('#pivotPreview');
+        const filterBar = context?.getPrefilterButton?.()?.up('toolbar');
+        const previous = panel.embeddedToolbarOwner;
+        if (previous && previous !== this) previous.releaseDsActions();
+        this.syncDsPivotTool(filterBar, 'filter', texts.applyPrefilters, context?.applyPrefilters);
+        this.syncDsPivotTool(preview, 'print', texts.printPreview, () => preview.callback(grid));
         if (!save && !download) return;
         panel.embeddedToolbarOwner = this;
         panel.getViewModel().set('embeddedToolbarActions', {
@@ -109,6 +122,27 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         (localSave ?? localExport)?.up('toolbar')?.setHidden(
             (!localSave || !!save) && (!localExport || !!download)
         );
+    },
+
+    syncDsPivotTool: function (local, glyph, tooltip, action) {
+        if (!local) return;
+        const tools = this.dsPivotTools ??= {};
+        if (!tools[glyph]) {
+            tools[glyph] = {
+                local,
+                tool: this.dsToolbar.add({
+                    xtype: 'glyphtool',
+                    glyph,
+                    tooltip,
+                    ariaLabel: tooltip,
+                    handler: () => {
+                        if (this.isActiveDsPanel() && !local.disabled) action();
+                    }
+                })
+            };
+            local.hide();
+        }
+        tools[glyph].tool.setDisabled(local.disabled === true);
     },
 
     isActiveDsPanel: function () {
@@ -294,7 +328,6 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                     ...dimensions
                 }
             });
-            this.syncDsActions();
         } catch (error) {
             if (this.destroyed || this.destroying) return;
             console.error(texts.loadFailed, error);
@@ -307,7 +340,10 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             });
         } finally {
             this.pivotRequest = null;
-            if (!this.destroyed && !this.destroying) this.setLoading(false);
+            if (!this.destroyed && !this.destroying) {
+                this.setLoading(false);
+                this.syncDsActions();
+            }
         }
     },
 
@@ -379,12 +415,14 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
 
     addPreviewConfig: function (features, { title, template }) {
         const texts = Tualo.DSPivotPanel.locale.De;
+        const panel = this;
         const listeners = features.listeners ??= {};
         for (const [event, ready] of [['pivotstart', false], ['pivotdone', true]]) {
             const previous = listeners[event];
             listeners[event] = function (...args) {
                 previous?.apply(this, args);
                 this.down('#pivotPreview')?.setDisabled(!ready);
+                panel.syncDsActions();
             };
         }
         (features.tools ??= []).push({

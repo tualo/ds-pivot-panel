@@ -60,7 +60,11 @@ Ext.define('Tualo.DSPivotPanel.List', {
                 ...config,
                 xtype: 'form',
                 dock: 'top',
-                buttons: [{ text: texts.applyPrefilters, handler: () => this.applyPrefilters() }]
+                buttons: [{
+                    itemId: 'applyPrefilters',
+                    text: texts.applyPrefilters,
+                    handler: () => this.applyPrefilters()
+                }]
             })[0];
             const fields = form.getForm().getFields().getRange();
             if (!fields.length || fields.some(field =>
@@ -167,6 +171,8 @@ Ext.define('Tualo.DSPivotPanel.List', {
                 filters,
                 preparePrefilters: (configuration, model, values) => this.preparePrefilters(configuration, model, values),
                 getPrefilterValues: () => this.prefilterValues,
+                getPrefilterButton: () => this.prefilterForm?.down('#applyPrefilters'),
+                applyPrefilters: () => this.applyPrefilters(),
                 search: extraParams.search,
                 filter_by_search: extraParams.filter_by_search,
                 fulltext: extraParams.fulltext,

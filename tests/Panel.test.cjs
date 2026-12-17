@@ -84,17 +84,23 @@ test('shows a German fallback without exposing technical error text', async () =
     assert.equal(errors[0][1], error);
 });
 
-test('routes DS save and export only while the embedded pivot owns the toolbar', () => {
+test('moves the filter and preview actions into the DS toolbar only for the active pivot', () => {
     const { panel } = setup([]);
     const actions = [];
     const localToolbar = { setHidden: value => { localToolbar.hidden = value; } };
     const localSave = { setHidden: value => { localSave.hidden = value; }, up: () => localToolbar };
     const localExport = { setHidden: value => { localExport.hidden = value; }, up: () => localToolbar };
+    const hideable = () => ({
+        hide() { this.hidden = true; },
+        show() { this.hidden = false; }
+    });
+    const filterBar = hideable();
+    const preview = { ...hideable(), disabled: true, callback: grid => actions.push(['preview', grid]) };
     const grid = {
         pivotSave: {},
         pivotExport: {},
         pivotExportReady: false,
-        down: id => ({ '#pivotSave': localSave, '#pivotExport': localExport })[id]
+        down: id => ({ '#pivotSave': localSave, '#pivotExport': localExport, '#pivotPreview': preview })[id]
     };
     const handles = [];
     const on = listeners => {
@@ -105,39 +111,71 @@ test('routes DS save and export only while the embedded pivot owns the toolbar',
     let state;
     const host = { on, getViewModel: () => ({ set: (_key, value) => { state = value; } }) };
     const list = { on, ownerCt: host };
+    const tools = new Map();
+    const toolbar = {
+        getComponent: () => ({}),
+        add(config) {
+            assert.equal(tools.has(config.glyph), false, 'one tool per action');
+            const tool = {
+                ...config,
+                setDisabled(disabled) { this.disabled = disabled; },
+                destroy() { tools.delete(config.glyph); }
+            };
+            tools.set(config.glyph, tool);
+            return tool;
+        }
+    };
     Object.assign(panel, {
         on, ownerCt: list, rendered: true, getComponent: () => grid,
+        getListContext: () => ({
+            getPrefilterButton: () => ({ up: () => filterBar }),
+            applyPrefilters: () => actions.push(['filter'])
+        }),
         savePersonalView: value => actions.push(['save', value]),
         exportPivot: value => actions.push(['export', value]),
         callParent() {}
     });
     assert.equal(localSave.hidden, undefined);
-    panel.setDsPanel(host, { getComponent: () => ({}) });
+    panel.setDsPanel(host, toolbar);
     assert.equal(state.save, 'ready');
     assert.equal(state.export, 'disabled');
     assert.equal(localSave.hidden, true);
     assert.equal(localExport.hidden, true);
     assert.equal(localToolbar.hidden, true);
+    assert.equal(filterBar.hidden, true);
+    assert.equal(preview.hidden, true);
+    assert.equal(tools.get('print').disabled, true);
+    tools.get('print').handler();
+    tools.get('filter').handler();
+    assert.deepEqual(actions, [['filter']]);
+    preview.disabled = false;
     grid.pivotExportReady = true;
     panel.syncDsActions();
     assert.equal(state.export, 'ready');
+    assert.equal(tools.get('print').disabled, false);
+    tools.get('print').handler();
     const { beforesave, beforeexport } = handles[0].listeners;
     assert.equal(beforesave.call(panel), false);
     assert.equal(beforeexport.call(panel), false);
-    assert.deepEqual(actions, [['save', grid], ['export', grid]]);
+    assert.deepEqual(actions, [['filter'], ['preview', grid], ['save', grid], ['export', grid]]);
     list.collapsed = 'top';
     panel.syncDsActions();
     assert.equal(state, null);
     assert.equal(beforeexport.call(panel), undefined);
-    assert.equal(actions.length, 2);
+    assert.equal(actions.length, 4);
+    assert.equal(tools.size, 0);
+    assert.equal(filterBar.hidden, false);
+    assert.equal(preview.hidden, false);
     list.collapsed = false;
     delete grid.pivotExport;
     panel.syncDsActions();
     assert.equal(state.export, 'hidden');
     assert.equal(beforeexport.call(panel), false);
-    assert.equal(actions.length, 2);
+    assert.equal(actions.length, 4);
+    assert.equal(tools.size, 2);
     panel.onDestroy();
     assert.equal(state, null);
+    assert.equal(tools.size, 0);
     assert.ok(handles.every(handle => handle.destroyed));
 });
 

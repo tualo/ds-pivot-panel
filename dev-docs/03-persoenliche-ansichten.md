@@ -54,6 +54,10 @@ DS-Rohdaten. Die jeweils ersetzte Schaltfläche im Pivot wird ausgeblendet.
 Außerhalb des DS bleiben die eigenen Schaltflächen unverändert.
 Die Integration benötigt DS ab Version `1.8.245` und einen neuen Classic-Build.
 
+Ist der Pivot-Listenreiter aktiv, erscheinen auch **Filter anwenden** und
+**Druckvorschau** als Trichter- und Druckersymbol in der DS-Toolbar, sofern
+Vorfilter bzw. eine Pug-Druckvorlage konfiguriert sind.
+
 ## Installation
 
 `./tm install-sql-ds-pivot-panel --client <mandant>` erneut ausführen, dann den Classic-Build mit `./tm compile --client <mandant>` aktualisieren.
