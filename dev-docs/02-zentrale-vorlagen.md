@@ -25,7 +25,7 @@ werden: Beide ergeben denselben Klassennamen.
 ### Vorfilter im Listenreiter
 
 Unter **Vorfilter-Konfiguration → JSON** kann ein Formular für den Classic-
-Pivot-Listenreiter hinterlegt werden. Es erscheint oben im Reiter, wenn `items`
+Pivot-Listenreiter hinterlegt werden. Es erscheint unter dem Pivot-Titel, wenn `items`
 eine nicht leere Liste ist. Jedes Formularfeld benötigt `dataIndex` mit dem Namen
 eines Feldes im Quell-Datenstamm.
 

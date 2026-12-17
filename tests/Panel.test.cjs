@@ -248,17 +248,22 @@ test('does not read any rows when a replacement has the wrong source or an incom
     }
 });
 
-test('replaces the pivot instance on a parent change and removes it when the parent is missing', () => {
+test('keeps the docked prefilter form when replacing the pivot instance', () => {
     const source = fs.readFileSync(path.join(__dirname, '../src/js/classic/List.js'), 'utf8');
     let list, current;
     const destroyed = [];
-    vm.runInNewContext(source, { Ext: { define: (_name, definition) => { list = definition; } } });
+    vm.runInNewContext(source, { Ext: {
+        define: (_name, definition) => { list = definition; },
+        suspendLayouts() {},
+        resumeLayouts() {}
+    } });
     Object.assign(list, {
         tablename: 'sales', pivotPresetId: 'sales-de',
         getComponent: () => current,
         add: item => { current = item; },
         remove: (item, destroy) => {
             assert.equal(destroy, true);
+            assert.equal(list.prefilterForm.ownerCt, list, 'the form survives removal of the old pivot');
             destroyed.push(item);
             current = null;
         }
@@ -273,6 +278,16 @@ test('replaces the pivot instance on a parent change and removes it when the par
     const first = current;
     first.listeners.added.fn(first);
     assert.equal(registered, first);
+    const form = list.prefilterForm = { ownerCt: list };
+    const removeDocked = function (item, options) {
+        assert.equal(item.ownerCt, this);
+        assert.equal(options.destroy, false);
+    };
+    const addDocked = function (item) { item.ownerCt = this; };
+    const grid = { addDocked, removeDocked };
+    Object.assign(list, { addDocked, removeDocked });
+    first.listContext.dockPrefilterForm(grid);
+    assert.equal(form.ownerCt, grid);
     load({ company: 'B' });
     assert.deepEqual(destroyed, [first]);
     assert.equal(current.presetId, 'sales-de');
@@ -427,13 +442,17 @@ test('restores personal prefilters for every remote page and saves only applied 
     });
     const preparePrefilters = list.preparePrefilters.bind(list);
     panel.getPresetId = () => 'sales-de';
+    let dockedGrid;
+    panel.add = item => item;
     panel.getListContext = () => ({
-        tablename: 'sales', filters: [base], preparePrefilters, getPrefilterValues: () => list.prefilterValues
+        tablename: 'sales', filters: [base], preparePrefilters, getPrefilterValues: () => list.prefilterValues,
+        dockPrefilterForm: grid => { dockedGrid = grid; }
     });
     await panel.loadPivot();
 
     assert.deepEqual(errors, []);
     assert.equal(docked.dock, 'top');
+    assert.equal(dockedGrid.xtype, 'pivotgrid');
     assert.deepEqual(docked.items, config.items);
     assert.deepEqual(values, [['2026-11-01', '2026-11-30'], '']);
     for (const { params } of requests.slice(2)) {

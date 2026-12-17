@@ -314,7 +314,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             if (settings.exporter) this.addExporterConfig(features, presetId);
             if (settings.template) this.addPreviewConfig(features, settings);
 
-            this.add({
+            const grid = this.add({
                 xtype: 'pivotgrid',
                 itemId: 'pivotGrid',
                 emptyText: texts.emptyText,
@@ -328,6 +328,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                     ...dimensions
                 }
             });
+            listContext?.dockPrefilterForm?.(grid);
         } catch (error) {
             if (this.destroyed || this.destroying) return;
             console.error(texts.loadFailed, error);

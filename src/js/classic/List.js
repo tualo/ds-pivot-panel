@@ -151,9 +151,25 @@ Ext.define('Tualo.DSPivotPanel.List', {
         }
     },
 
+    dockPrefilterForm: function (target) {
+        const form = this.prefilterForm;
+        if (!form || form.ownerCt === target) return;
+
+        Ext.suspendLayouts();
+        try {
+            form.ownerCt.removeDocked(form, { destroy: false, detach: true });
+            target.addDocked(form);
+        } finally {
+            Ext.resumeLayouts(true);
+        }
+    },
+
     clearListReplacement: function () {
         const panel = this.getComponent('pivotList');
-        if (panel) this.remove(panel, true);
+        if (panel) {
+            this.dockPrefilterForm(this);
+            this.remove(panel, true);
+        }
     },
 
     loadListReplacement: function ({ referencedList, reference, filters, extraParams, register }) {
@@ -170,6 +186,7 @@ Ext.define('Tualo.DSPivotPanel.List', {
                 reference,
                 filters,
                 preparePrefilters: (configuration, model, values) => this.preparePrefilters(configuration, model, values),
+                dockPrefilterForm: grid => this.dockPrefilterForm(grid),
                 getPrefilterValues: () => this.prefilterValues,
                 getPrefilterButton: () => this.prefilterForm?.down('#applyPrefilters'),
                 applyPrefilters: () => this.applyPrefilters(),
