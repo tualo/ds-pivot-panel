@@ -12,7 +12,8 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         'Ext.pivot.plugin.Configurator',
         'Ext.pivot.plugin.Exporter',
         'Ext.window.Window',
-        'Ext.window.Toast'
+        'Ext.window.Toast',
+        'Tualo.pugBrowser.LiveView'
     ],
 
     layout: 'fit',
@@ -409,55 +410,52 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
 
     openPreview: function (grid, template, title) {
         const texts = Tualo.DSPivotPanel.locale.De;
-        if (this.pivotPreview && !this.pivotPreview.destroyed) return;
-        Ext.require('Tualo.pugBrowser.lazy.LiveView', () => {
-            if (this.destroying || this.destroyed || grid.destroying || grid.destroyed ||
-                (this.pivotPreview && !this.pivotPreview.destroyed)) return;
-            let pivot;
-            try {
-                pivot = this.getPreviewData(grid, title);
-            } catch (error) {
-                console.error(texts.previewFailed, error);
-                Ext.toast(texts.previewFailed);
-                return;
-            }
+        if (this.destroying || this.destroyed || grid.destroying || grid.destroyed ||
+            (this.pivotPreview && !this.pivotPreview.destroyed)) return;
+        let pivot;
+        try {
+            pivot = this.getPreviewData(grid, title);
+        } catch (error) {
+            console.error(texts.previewFailed, error);
+            Ext.toast(texts.previewFailed);
+            return;
+        }
 
-            this.pivotPreview = Ext.create('Ext.window.Window', {
-                title: texts.printPreview,
-                width: '90%',
-                height: '90%',
-                modal: true,
-                layout: 'fit',
-                tbar: [{
-                    itemId: 'printPivot',
-                    text: texts.print,
-                    iconCls: 'fa-solid fa-print',
-                    disabled: true,
-                    handler: button => button.up('window').down('#pivotPreviewFrame').getStageElement().contentWindow.print()
-                }],
-                items: [{
-                    xtype: 'tualo_pugbrowser_liveview',
-                    itemId: 'pivotPreviewFrame',
-                    listeners: {
-                        pugInitialized: {
-                            single: true,
-                            fn: view => {
-                                view.setTemplateName(template);
-                                view.setData({ pivot });
-                            }
-                        },
-                        pugUpdated: view => {
-                            if (view.getViewModel().get('rendered')) {
-                                view.up('window').down('#printPivot').enable();
-                            } else {
-                                Ext.toast(texts.previewFailed);
-                            }
+        this.pivotPreview = Ext.create('Ext.window.Window', {
+            title: texts.printPreview,
+            width: '90%',
+            height: '90%',
+            modal: true,
+            layout: 'fit',
+            tbar: [{
+                itemId: 'printPivot',
+                text: texts.print,
+                iconCls: 'fa-solid fa-print',
+                disabled: true,
+                handler: button => button.up('window').down('#pivotPreviewFrame').getStageElement().contentWindow.print()
+            }],
+            items: [{
+                xtype: 'tualo_pugbrowser_liveview',
+                itemId: 'pivotPreviewFrame',
+                listeners: {
+                    pugInitialized: {
+                        single: true,
+                        fn: view => {
+                            view.setTemplateName(template);
+                            view.setData({ pivot });
+                        }
+                    },
+                    pugUpdated: view => {
+                        if (view.getViewModel().get('rendered')) {
+                            view.up('window').down('#printPivot').enable();
+                        } else {
+                            Ext.toast(texts.previewFailed);
                         }
                     }
-                }]
-            });
-            this.pivotPreview.show();
+                }
+            }]
         });
+        this.pivotPreview.show();
     },
 
     createColumnDimension: function (column) {
