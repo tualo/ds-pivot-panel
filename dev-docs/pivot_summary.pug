@@ -1,0 +1,28 @@
+style.
+  @page { size: landscape; margin: 12mm; }
+  body { font: 10pt system-ui, sans-serif; color: #17212b; }
+  table { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th, td { padding: 5px 8px; border: 1px solid #aeb8c2; }
+  th { text-align: left; background: #eaf0f6; }
+  td.number { text-align: right; font-variant-numeric: tabular-nums; }
+
+- const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 6 })
+h1= pivot.title
+if pivot.rows.length
+  table
+    thead
+      tr
+        each label in pivot.columns
+          th(scope="col")= label
+    tbody
+      each row in pivot.rows
+        tr
+          each value in row
+            if typeof value === 'number'
+              td.number= number.format(value)
+            else
+              td= value == null ? '' : value
+else
+  p Keine Daten vorhanden.

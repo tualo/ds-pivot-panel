@@ -11,6 +11,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         'Ext.pivot.matrix.Local',
         'Ext.pivot.plugin.Configurator',
         'Ext.pivot.plugin.Exporter',
+        'Ext.window.Window',
         'Ext.window.Toast'
     ],
 
@@ -105,7 +106,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         localSave?.setHidden(!!save);
         localExport?.setHidden(!!download);
         (localSave ?? localExport)?.up('toolbar')?.setHidden(
-            (!localSave || !!save) && (!localExport || !!download)
+            (!localSave || !!save) && (!localExport || !!download) && !grid.down('#pivotPreview')
         );
     },
 
@@ -273,6 +274,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
                 presetId, settings.personalFilters
             ) : {};
             if (settings.exporter) this.addExporterConfig(features, presetId);
+            if (settings.template) this.addPreviewConfig(features, settings);
 
             this.add({
                 xtype: 'pivotgrid',
@@ -327,6 +329,11 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             typeof config !== 'object' || Array.isArray(config)) {
             throw texts.error(texts.invalidPreset);
         }
+        const template = config.template;
+        if (template != null && template !== '' && (typeof template !== 'string' ||
+            !/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,49}$/.test(template))) {
+            throw texts.error(texts.invalidTemplate);
+        }
         if (this.destroyed || this.destroying) return;
         let options = {};
         try {
@@ -349,6 +356,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         return {
             title,
             tablename: dataset,
+            template,
             prefilterConfiguration: prefilter_configuration,
             configurator: config.configurator === true,
             exporter: config.exporter === true,
@@ -361,6 +369,95 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             topAxis: options.topAxis ?? config.topAxis,
             aggregate: options.aggregate ?? config.aggregate
         };
+    },
+
+    addPreviewConfig: function (features, { title, template }) {
+        const texts = Tualo.DSPivotPanel.locale.De;
+        const listeners = features.listeners ??= {};
+        for (const [event, ready] of [['pivotstart', false], ['pivotdone', true]]) {
+            const previous = listeners[event];
+            listeners[event] = function (...args) {
+                previous?.apply(this, args);
+                this.down('#pivotPreview')?.setDisabled(!ready);
+            };
+        }
+        (features.tbar ??= []).push({
+            itemId: 'pivotPreview',
+            text: texts.printPreview,
+            iconCls: 'fa-solid fa-print',
+            disabled: true,
+            handler: button => this.openPreview(button.up('pivotgrid'), template, title)
+        });
+    },
+
+    getPreviewData: function (grid, title) {
+        const columns = grid.getVisibleColumnManager().getColumns().filter(column => column.dataIndex);
+        const store = grid.getFeatureDataSource()?.getStore();
+        if (!store) throw Tualo.DSPivotPanel.locale.De.error(Tualo.DSPivotPanel.locale.De.previewFailed);
+        return {
+            title,
+            columns: columns.map(column => {
+                const labels = [];
+                for (let header = column; header?.isColumn; header = header.ownerCt) {
+                    if (header.text) labels.unshift(Ext.String.htmlDecode(header.text));
+                }
+                return labels.join(' / ');
+            }),
+            rows: store.getRange().map(record => columns.map(column => record.get(column.dataIndex)))
+        };
+    },
+
+    openPreview: function (grid, template, title) {
+        const texts = Tualo.DSPivotPanel.locale.De;
+        if (this.pivotPreview && !this.pivotPreview.destroyed) return;
+        Ext.require('Tualo.pugBrowser.lazy.LiveView', () => {
+            if (this.destroying || this.destroyed || grid.destroying || grid.destroyed ||
+                (this.pivotPreview && !this.pivotPreview.destroyed)) return;
+            let pivot;
+            try {
+                pivot = this.getPreviewData(grid, title);
+            } catch (error) {
+                console.error(texts.previewFailed, error);
+                Ext.toast(texts.previewFailed);
+                return;
+            }
+
+            this.pivotPreview = Ext.create('Ext.window.Window', {
+                title: texts.printPreview,
+                width: '90%',
+                height: '90%',
+                modal: true,
+                layout: 'fit',
+                tbar: [{
+                    itemId: 'printPivot',
+                    text: texts.print,
+                    iconCls: 'fa-solid fa-print',
+                    disabled: true,
+                    handler: button => button.up('window').down('#pivotPreviewFrame').getStageElement().contentWindow.print()
+                }],
+                items: [{
+                    xtype: 'tualo_pugbrowser_liveview',
+                    itemId: 'pivotPreviewFrame',
+                    listeners: {
+                        pugInitialized: {
+                            single: true,
+                            fn: view => {
+                                view.setTemplateName(template);
+                                view.setData({ pivot });
+                            }
+                        },
+                        pugUpdated: view => {
+                            if (view.getViewModel().get('rendered')) {
+                                view.up('window').down('#printPivot').enable();
+                            } else {
+                                Ext.toast(texts.previewFailed);
+                            }
+                        }
+                    }
+                }]
+            });
+            this.pivotPreview.show();
+        });
     },
 
     createColumnDimension: function (column) {
@@ -564,6 +661,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
     onDestroy: function () {
         this.releaseDsActions();
         Ext.destroy(this.dsActionListeners);
+        if (this.pivotPreview && !this.pivotPreview.destroyed) this.pivotPreview.destroy();
         if (this.pivotRequest) Ext.Ajax.abort(this.pivotRequest);
         this.callParent(arguments);
     }

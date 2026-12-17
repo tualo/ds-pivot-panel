@@ -45,6 +45,20 @@ werden auf Gleichheit geprüft, Mehrfachauswahlen mit `in`. Beim Datumsbereich
 sind beide Grenzen einschließlich. Die Vorfilter werden serverseitig mit
 den übrigen DS- und Pivot-Vorlagenfiltern kombiniert.
 
+### Pug-Druckvorschau
+
+1. [pivot_summary.pug](./pivot_summary.pug) als Pug-Vorlage mit der ID
+   `pivot_summary` hinterlegen und in **PugJS-Files** für den Browser freigeben.
+2. In der **Pivot-Konfiguration → JSON** der Vorlage `"template": "pivot_summary"`
+   ergänzen. Gemeint ist die Vorlagen-ID, nicht ein Dateipfad.
+3. Im Pivot **Druckvorschau** öffnen und im Vorschaufenster **Drucken** wählen.
+   Ohne `template` bleibt der Pivot unverändert.
+
+Die Vorlage erhält `pivot.title`, `pivot.columns` (sichtbare Spaltenüberschriften
+in Anzeigereihenfolge) und `pivot.rows` (sichtbare Pivot-Zeilen als Wertelisten
+in derselben Spaltenreihenfolge). Sie erhält die aggregierten Ergebnisse des
+aktuellen Pivots, nicht die ungefilterten Datensätze.
+
 ### Schnelltest mit dem November-Ausschnitt
 
 Vorlagen-ID: `ze-november-2026`; Titel: `Stunden nach Warengruppe`; Datenstamm: `view_pivot_ze_test`.

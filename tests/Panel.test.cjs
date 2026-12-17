@@ -39,7 +39,10 @@ function setup(pages) {
                 if (!safe) return JSON.parse(value);
                 try { return JSON.parse(value); } catch { return null; }
             },
-            String: { htmlEncode: value => value.replaceAll('<', '&lt;').replaceAll('>', '&gt;') },
+            String: {
+                htmlEncode: value => value.replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
+                htmlDecode: value => value.replaceAll('&lt;', '<').replaceAll('&gt;', '>')
+            },
             pivot: { Aggregators: { sumText: 'Sum', sum() {} } },
             exporter: { File: { requiresPopup: () => false, saveBlobAs() {} } },
             Ajax: {
@@ -91,7 +94,7 @@ test('routes DS save and export only while the embedded pivot owns the toolbar',
         pivotSave: {},
         pivotExport: {},
         pivotExportReady: false,
-        down: id => id === '#pivotSave' ? localSave : localExport
+        down: id => ({ '#pivotSave': localSave, '#pivotExport': localExport, '#pivotPreview': grid.preview })[id]
     };
     const handles = [];
     const on = listeners => {
@@ -115,6 +118,9 @@ test('routes DS save and export only while the embedded pivot owns the toolbar',
     assert.equal(localSave.hidden, true);
     assert.equal(localExport.hidden, true);
     assert.equal(localToolbar.hidden, true);
+    grid.preview = {};
+    panel.syncDsActions();
+    assert.equal(localToolbar.hidden, false);
     grid.pivotExportReady = true;
     panel.syncDsActions();
     assert.equal(state.export, 'ready');
@@ -411,6 +417,53 @@ test('applies docked preset defaults to every remote page and replaces only its 
         ['company', 'eq', 'A'], ['company', 'eq', 0]
     ]);
     assert.equal(preparePrefilters(config, {}).length, 0, 'later loads already include the active store filters');
+});
+
+test('offers a Pug preview after the pivot calculation and uses the visible aggregate cells', async () => {
+    const { panel, rendered } = setup([
+        { data: [{
+            id: 'sales-de', title: 'Sales', dataset: 'sales',
+            configuration: JSON.stringify({
+                template: 'pivot_summary', language: 'DE', maxRows: 2,
+                leftAxis: [{ dataIndex: 'company' }], aggregate: [{ dataIndex: 'value', aggregator: 'sum' }]
+            })
+        }] },
+        { configuration: null },
+        { total: 1, data: [row(1)], labels: { list: labels } }
+    ]);
+    panel.getPresetId = () => 'sales-de';
+    await panel.loadPivot();
+
+    const [config] = rendered;
+    const [preview] = config.tbar;
+    assert.equal(preview.disabled, true);
+    const calls = [];
+    const group = { isColumn: true, text: '2026' };
+    const grid = {
+        down: () => ({ setDisabled: disabled => calls.push(disabled) }),
+        getVisibleColumnManager: () => ({
+            getColumns: () => [
+                { isColumn: true, dataIndex: 'company', text: 'Firma &lt;DE&gt;' },
+                { isColumn: true, dataIndex: 'total', text: 'Summe', ownerCt: group }
+            ]
+        }),
+        getFeatureDataSource: () => ({
+            getStore: () => ({
+                getRange: () => [{ get: field => ({ company: 'A', total: 42 })[field] }]
+            })
+        })
+    };
+    config.listeners.pivotdone.call(grid);
+    config.listeners.pivotstart.call(grid);
+    assert.deepEqual(calls, [false, true]);
+    panel.openPreview = (actualGrid, template, title) => {
+        assert.equal(actualGrid, grid);
+        assert.equal(template, 'pivot_summary');
+        assert.deepEqual(JSON.parse(JSON.stringify(panel.getPreviewData(grid, title))), {
+            title: 'Sales', columns: ['Firma <DE>', '2026 / Summe'], rows: [['A', 42]]
+        });
+    };
+    preview.handler({ up: () => grid });
 });
 
 test('an enabled preset loads additional DS list fields and round trips local value filters', async () => {

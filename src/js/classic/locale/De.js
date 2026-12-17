@@ -48,6 +48,10 @@ Ext.define('Tualo.DSPivotPanel.locale.De', {
     exportXlsx: 'Excel exportieren',
     exportFailed: 'Die Pivot-Ansicht konnte nicht exportiert werden.',
     exportBrowserUnsupported: 'Dieser Browser unterstützt den lokalen Excel-Export nicht.',
+    invalidTemplate: 'Die Druckvorlage muss eine gültige PugJS-Datei-ID sein.',
+    printPreview: 'Druckvorschau',
+    print: 'Drucken',
+    previewFailed: 'Die Pivot-Druckvorschau konnte nicht erstellt werden.',
 
     error: function (message) {
         const error = new Error(message);
