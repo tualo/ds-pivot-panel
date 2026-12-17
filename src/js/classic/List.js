@@ -2,7 +2,15 @@ Ext.define('Tualo.DSPivotPanel.List', {
     extend: 'Ext.panel.Panel',
     requires: ['Ext.grid.Panel', 'Tualo.DSPivotPanel.Panel', 'Tualo.DSPivotPanel.locale.De'],
 
-    layout: 'fit',
+    layout: {
+        type: 'hbox',
+        align: 'stretch'
+    },
+
+    items: [{
+        xtype: 'panel',
+        html: 'Pivot List'
+    }],
 
     initComponent: function () {
         this.plugins = [];
