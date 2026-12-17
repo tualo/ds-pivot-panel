@@ -26,6 +26,8 @@ Ext.define('Tualo.DSPivotPanel.locale.De', {
     invalidPrefilterValues: 'Bitte geben Sie gültige Vorfilter ein und wenden Sie die Filter an.',
     prefilterValueFallback: 'Ein gespeicherter Vorfilter ist nicht mehr gültig; der Vorgabewert wird verwendet.',
     applyPrefilters: 'Filter anwenden',
+    prefilterYes: 'Ja',
+    prefilterNo: 'Nein',
     invalidPage: 'Der Datenstamm hat keine gültige Pivot-Datenseite geliefert.',
     rowLimit: (total, maxRows) => `Der Datenstamm liefert ${total} Zeilen. Erlaubt sind höchstens ${maxRows}.`,
     incompleteData: 'Die Pivot-Daten sind unvollständig oder haben sich beim Laden geändert.',

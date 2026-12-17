@@ -60,6 +60,12 @@ in Anzeigereihenfolge) und `pivot.rows` (sichtbare Pivot-Zeilen als Wertelisten
 in derselben Spaltenreihenfolge). Sie erhält die aggregierten Ergebnisse des
 aktuellen Pivots, nicht die ungefilterten Datensätze.
 
+`pivot.prefilters` enthält die tatsächlich angewendeten Vorfilter als Liste
+von `{ dataIndex, label, value }`. `value` ist der Anzeigewert, etwa ein
+lokal formatierter Datumsbereich. Leere Felder und noch nicht angewendete
+Eingaben fehlen in der Liste. Für bereits hinterlegte Kopien von
+`pivot_summary.pug` den Abschnitt **Angewendete Filter** in die Vorlage übernehmen.
+
 ### Schnelltest mit dem November-Ausschnitt
 
 Vorlagen-ID: `ze-november-2026`; Titel: `Stunden nach Warengruppe`; Datenstamm: `view_pivot_ze_test`.

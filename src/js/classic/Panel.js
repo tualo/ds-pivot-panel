@@ -217,6 +217,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             const initialPrefilters = listContext?.preparePrefilters?.(
                 settings.prefilterConfiguration, model, settings.personalPrefilterValues
             ) ?? [];
+            const prefilterDisplay = listContext?.getPrefilterDisplay?.() ?? [];
 
             const url = './ds/' + tablename + '/read';
             const scope = {};
@@ -312,7 +313,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             ) : {};
             if (features.pivotSave) features.pivotSave.prefilterValues = settings.personalPrefilterValues;
             if (settings.exporter) this.addExporterConfig(features, presetId);
-            if (settings.template) this.addPreviewConfig(features, settings);
+            if (settings.template) this.addPreviewConfig(features, settings, prefilterDisplay);
 
             const grid = this.add({
                 xtype: 'pivotgrid',
@@ -414,7 +415,7 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         };
     },
 
-    addPreviewConfig: function (features, { title, template }) {
+    addPreviewConfig: function (features, { title, template }, prefilters) {
         const texts = Tualo.DSPivotPanel.locale.De;
         const panel = this;
         const listeners = features.listeners ??= {};
@@ -432,16 +433,17 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
             ariaLabel: texts.printPreview,
             iconCls: 'fa-solid fa-print',
             disabled: true,
-            callback: grid => this.openPreview(grid, template, title)
+            callback: grid => this.openPreview(grid, template, title, prefilters)
         });
     },
 
-    getPreviewData: function (grid, title) {
+    getPreviewData: function (grid, title, prefilters) {
         const columns = grid.getVisibleColumnManager().getColumns().filter(column => column.dataIndex);
         const store = grid.getFeatureDataSource()?.getStore();
         if (!store) throw Tualo.DSPivotPanel.locale.De.error(Tualo.DSPivotPanel.locale.De.previewFailed);
         return {
             title,
+            prefilters,
             columns: columns.map(column => {
                 const labels = [];
                 for (let header = column; header?.isColumn; header = header.ownerCt) {
@@ -453,13 +455,13 @@ Ext.define('Tualo.DSPivotPanel.Panel', {
         };
     },
 
-    openPreview: function (grid, template, title) {
+    openPreview: function (grid, template, title, prefilters) {
         const texts = Tualo.DSPivotPanel.locale.De;
         if (this.destroying || this.destroyed || grid.destroying || grid.destroyed ||
             (this.pivotPreview && !this.pivotPreview.destroyed)) return;
         let pivot;
         try {
-            pivot = this.getPreviewData(grid, title);
+            pivot = this.getPreviewData(grid, title, prefilters);
         } catch (error) {
             console.error(texts.previewFailed, error);
             Ext.toast(texts.previewFailed);

@@ -10,6 +10,13 @@ style.
 
 - const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 6 })
 h1= pivot.title
+if pivot.prefilters && pivot.prefilters.length
+  h2 Angewendete Filter
+  ul
+    each filter in pivot.prefilters
+      li
+        strong= filter.label + ': '
+        = filter.value
 if pivot.rows.length
   table
     thead

@@ -112,20 +112,29 @@ Ext.define('Tualo.DSPivotPanel.List', {
 
     setPrefilters: function () {
         const store = this.getStore();
+        const texts = Tualo.DSPivotPanel.locale.De;
+        const display = [];
         const entries = this.prefilterForm.getForm().getFields().getRange()
             .filter(field => !field.disabled)
             .map(field => ({ field, value: field.getValue() }));
         const filters = entries.flatMap(({ field, value }) => {
             const property = field.dataIndex;
+            const label = Ext.String.htmlDecode(field.getFieldLabel?.() || property);
             if (field.isXType('tualo_daterange')) {
                 if (value[0] == null) return [];
-                return value.map((date, index) => ({
+                const dates = value.map(date => Ext.Date.parse(date, field.valueFormat, true));
+                display.push({ dataIndex: property, label, value: dates.map(date => Ext.util.Format.date(date)).join(' – ') });
+                return dates.map((date, index) => ({
                     property,
                     operator: index === 0 ? '>=' : '<=',
-                    value: Ext.Date.format(Ext.Date.parse(date, field.valueFormat, true), 'Y-m-d')
+                    value: Ext.Date.format(date, 'Y-m-d')
                 }));
             }
             if (Ext.isEmpty(value)) return [];
+            const shownValue = typeof value === 'boolean'
+                ? (value ? texts.prefilterYes : texts.prefilterNo)
+                : field.getRawValue?.() || (Ext.isDate(value) ? Ext.util.Format.date(value) : [].concat(value).join(', '));
+            display.push({ dataIndex: property, label, value: String(shownValue) });
             return [{
                 property,
                 operator: Array.isArray(value) ? 'in' : 'eq',
@@ -138,6 +147,7 @@ Ext.define('Tualo.DSPivotPanel.List', {
             ...filter, id: `${this.getId()}-prefilter-${index}`
         }));
         if (this.prefilters.length) store.addFilter(this.prefilters, true);
+        this.prefilterDisplay = display;
         this.prefilterValues = entries.map(({ field, value }) => ({
             dataIndex: field.dataIndex,
             value: Ext.isDate(value) ? Ext.Date.format(value, 'c') : Array.isArray(value) ? value.slice() : value ?? null
@@ -188,6 +198,7 @@ Ext.define('Tualo.DSPivotPanel.List', {
                 preparePrefilters: (configuration, model, values) => this.preparePrefilters(configuration, model, values),
                 dockPrefilterForm: grid => this.dockPrefilterForm(grid),
                 getPrefilterValues: () => this.prefilterValues,
+                getPrefilterDisplay: () => this.prefilterDisplay,
                 getPrefilterButton: () => this.prefilterForm?.down('#applyPrefilters'),
                 applyPrefilters: () => this.applyPrefilters(),
                 search: extraParams.search,

@@ -417,6 +417,8 @@ test('restores personal prefilters for every remote page and saves only applied 
             decode: JSON.parse,
             isEmpty: value => value == null || value === '' || Array.isArray(value) && !value.length,
             isDate: value => value instanceof Date,
+            String: { htmlDecode: value => value },
+            util: { Format: { date: value => value.split('-').reverse().join('.') } },
             Date: { parse: value => value, format: value => value }
         }
     };
@@ -433,6 +435,7 @@ test('restores personal prefilters for every remote page and saves only applied 
                     getFields: () => ({
                         getRange: () => form.items.map(({ dataIndex, xtype }, index) => ({
                             dataIndex, isXType: name => name === xtype, getValue: () => values[index],
+                            getFieldLabel: () => index === 0 ? 'Zeitraum' : 'Firma',
                             setValue: value => { values[index] = value; }, isValid: () => valid, valueFormat: 'Y-m-d'
                         }))
                     })
@@ -470,12 +473,18 @@ test('restores personal prefilters for every remote page and saves only applied 
     docked.buttons[0].handler();
     assert.equal(active.size, 3);
     assert.equal(loads, 0);
+    assert.deepEqual(JSON.parse(JSON.stringify(list.prefilterDisplay)), [
+        { dataIndex: 'booked_on', label: 'Zeitraum', value: '01.11.2026 – 30.11.2026' }
+    ]);
 
     valid = true;
     docked.buttons[0].handler();
     assert.equal(loads, 1);
     assert.deepEqual([...active.values()].map(({ property, operator, value }) => [property, operator, value]), [
         ['company', 'eq', 'A'], ['company', 'eq', 0]
+    ]);
+    assert.deepEqual(JSON.parse(JSON.stringify(list.prefilterDisplay)), [
+        { dataIndex: 'company', label: 'Firma', value: '0' }
     ]);
     assert.equal(preparePrefilters(config, {}).length, 0, 'later loads already include the active store filters');
 
@@ -504,8 +513,14 @@ test('offers a Pug preview in the header after the pivot calculation', async () 
         { configuration: null },
         { total: 1, data: [row(1)], labels: { list: labels } }
     ]);
+    const applied = [{ dataIndex: 'company', label: 'Firma', value: 'A' }];
+    let prefilterDisplay = applied;
     panel.getPresetId = () => 'sales-de';
+    panel.getListContext = () => ({
+        tablename: 'sales', filters: [], getPrefilterDisplay: () => prefilterDisplay
+    });
     await panel.loadPivot();
+    prefilterDisplay = [{ dataIndex: 'company', label: 'Firma', value: 'B' }];
 
     const [config] = rendered;
     const [preview] = config.tools;
@@ -531,11 +546,11 @@ test('offers a Pug preview in the header after the pivot calculation', async () 
     config.listeners.pivotdone.call(grid);
     config.listeners.pivotstart.call(grid);
     assert.deepEqual(calls, [false, true]);
-    panel.openPreview = (actualGrid, template, title) => {
+    panel.openPreview = (actualGrid, template, title, prefilters) => {
         assert.equal(actualGrid, grid);
         assert.equal(template, 'pivot_summary');
-        assert.deepEqual(JSON.parse(JSON.stringify(panel.getPreviewData(grid, title))), {
-            title: 'Sales', columns: ['Firma <DE>', '2026 / Summe'], rows: [['A', 42]]
+        assert.deepEqual(JSON.parse(JSON.stringify(panel.getPreviewData(grid, title, prefilters))), {
+            title: 'Sales', prefilters: applied, columns: ['Firma <DE>', '2026 / Summe'], rows: [['A', 42]]
         });
     };
     preview.callback(grid);
